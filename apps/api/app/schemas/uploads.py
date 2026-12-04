@@ -23,6 +23,8 @@ class UploadInitiate(Request):
     sha256: Sha256
     mode: Literal["automatic", "hybrid"]
     title: Title | None = None
+    # Chosen in WEB-003. Optional: a report can be uploaded before a template is picked.
+    template_version_id: uuid.UUID | None = None
 
 
 class UploadSession(BaseModel):
@@ -55,6 +57,7 @@ class UploadDetail(BaseModel):
     job_id: uuid.UUID | None
     error_code: str | None
     warnings: list[str]
+    template_version_id: uuid.UUID | None
 
 
 class JobResponse(BaseModel):

@@ -9,6 +9,8 @@ import type {
   ProjectStatus,
   ProjectUpdate,
   ReportDocument,
+  TemplateDetail,
+  TemplateSummary,
   Upload,
   UploadInitiate,
   Version,
@@ -102,6 +104,13 @@ async function putContent(
 
 const id = encodeURIComponent;
 
+export interface TemplateQuery {
+  university?: string;
+  course?: string;
+  report_type?: string;
+  include_deprecated?: boolean;
+}
+
 export const api = {
   listProjects: (status: ProjectStatus, limit: number, offset: number, signal?: AbortSignal) =>
     request<{ items: Project[] }>(`/projects?status=${status}&limit=${limit}&offset=${offset}`, {
@@ -123,6 +132,18 @@ export const api = {
   getJob: (jobId: string, signal?: AbortSignal) => request<Job>(`/jobs/${id(jobId)}`, { signal }),
   listDocumentJobs: (documentId: string, signal?: AbortSignal) =>
     request<{ items: Job[] }>(`/documents/${id(documentId)}/jobs`, { signal }),
+
+  listTemplates: (query: TemplateQuery = {}, signal?: AbortSignal) => {
+    const params = new URLSearchParams();
+    if (query.university) params.set("university", query.university);
+    if (query.course) params.set("course", query.course);
+    if (query.report_type) params.set("report_type", query.report_type);
+    if (query.include_deprecated) params.set("include_deprecated", "true");
+    const suffix = params.size > 0 ? `?${params.toString()}` : "";
+    return request<TemplateSummary[]>(`/templates${suffix}`, { signal });
+  },
+  getTemplate: (templateId: string, signal?: AbortSignal) =>
+    request<TemplateDetail>(`/templates/${id(templateId)}`, { signal }),
 
   initiateUpload: (body: UploadInitiate, idempotencyKey: string, signal?: AbortSignal) =>
     request<InitiatedUpload>("/uploads/initiate", {

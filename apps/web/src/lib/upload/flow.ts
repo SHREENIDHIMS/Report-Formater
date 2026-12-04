@@ -41,6 +41,7 @@ export function attemptFor(
     body.sha256,
     body.mode,
     body.title ?? null,
+    body.template_version_id ?? null,
   ]);
   if (previous?.fingerprint === fingerprint) return previous;
   return {
@@ -158,6 +159,8 @@ export function recoveryFor(code: string): Recovery {
     case "UPLOAD_EXPIRED":
     case "IDEMPOTENCY_CONFLICT":
     case "UPLOAD_NOT_ACCEPTING":
+    case "TEMPLATE_UNAVAILABLE":
+    case "TEMPLATE_NOT_APPLICABLE":
     case "VALIDATION_ERROR":
     case "NOT_FOUND":
       return "restart";
@@ -184,6 +187,12 @@ export function explainError(error: ApiError): string[] {
   if (error.code === "SCAN_UNAVAILABLE") return ["Wait a little, then retry."];
   if (error.code === "UPLOAD_EXPIRED") return ["Starting again sends the file as a new upload."];
   if (error.code === "PROJECT_ARCHIVED") return ["Restore the project, then retry."];
+  if (error.code === "TEMPLATE_UNAVAILABLE") {
+    return ["This template is no longer available for new reports. Choose another template, then start again."];
+  }
+  if (error.code === "TEMPLATE_NOT_APPLICABLE") {
+    return ["This template does not apply to this project's course or report type. Choose another template, then start again."];
+  }
   return [];
 }
 

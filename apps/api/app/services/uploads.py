@@ -10,9 +10,10 @@ from app.core.config import Settings
 from app.core.errors import ApiError, not_found
 from app.integrations.scanner import MalwareScanner, ScanUnavailableError
 from app.integrations.storage import LocalStorage, ObjectTooLargeError, new_key
-from app.models import Upload
+from app.models import Project, Upload
 from app.repositories.documents import DocumentRepository, NewVersion
 from app.repositories.jobs import JobRepository
+from app.repositories.templates import TemplateRepository
 from app.repositories.uploads import UploadRepository
 from app.services.docx_checks import check_docx
 from app.services.projects import require_project
@@ -40,10 +41,44 @@ def _key_reused() -> ApiError:
 
 async def _require_active_project(
     session: AsyncSession, actor_id: uuid.UUID, project_id: uuid.UUID
-) -> None:
+) -> Project:
     project = await require_project(session, actor_id, project_id)
     if project.status == "archived":
         raise ApiError(409, "PROJECT_ARCHIVED", "Restore the project before adding a report.")
+    return project
+
+
+async def _require_template(
+    session: AsyncSession, project: Project, template_version_id: uuid.UUID
+) -> None:
+    """Refuse a template that is gone, retired, or outside the project's scope.
+
+    The student confirms applicability in the UI; this is the server-side guard
+    so a stale or mismatched choice cannot be pinned to a report.
+    """
+
+    version = await TemplateRepository(session).get_version(template_version_id)
+    if version is None or version.status == "deprecated":
+        raise ApiError(
+            422, "TEMPLATE_UNAVAILABLE", "This template is not available for new reports."
+        )
+    scope = version.scope_json or {}
+    university = (scope.get("university") or {}).get("code")
+    if university and university != project.university_code:
+        raise ApiError(
+            422, "TEMPLATE_NOT_APPLICABLE", "This template is for a different university."
+        )
+    report_type = scope.get("report_type")
+    if report_type and report_type != project.report_type:
+        raise ApiError(
+            422, "TEMPLATE_NOT_APPLICABLE", "This template does not apply to this report type."
+        )
+    course = (project.course_code or "").strip().upper()
+    courses = [str(value).strip().upper() for value in scope.get("courses") or []]
+    if course and courses and course not in courses:
+        raise ApiError(
+            422, "TEMPLATE_NOT_APPLICABLE", "This template does not apply to this course."
+        )
 
 
 async def initiate(
@@ -58,10 +93,13 @@ async def initiate(
     mode: str,
     size_bytes: int,
     sha256: str,
+    template_version_id: uuid.UUID | None = None,
 ) -> Upload:
-    await _require_active_project(session, actor_id, project_id)
+    project = await _require_active_project(session, actor_id, project_id)
     if size_bytes > settings.max_upload_bytes:
         raise ApiError(413, "UPLOAD_TOO_LARGE", "This file is larger than the upload limit.")
+    if template_version_id is not None:
+        await _require_template(session, project, template_version_id)
     requested = {
         "project_id": project_id,
         "file_name": file_name,
@@ -69,6 +107,7 @@ async def initiate(
         "mode": mode,
         "declared_size_bytes": size_bytes,
         "declared_sha256": sha256,
+        "template_version_id": template_version_id,
     }
     upload = await UploadRepository(session).create_once(
         actor_id,
@@ -212,6 +251,7 @@ async def _import_original(
             size_bytes=upload.declared_size_bytes,
             sha256=upload.declared_sha256,
             pipeline_version=PIPELINE_VERSION,
+            template_version_id=upload.template_version_id,
         ),
     )
     if version is None:

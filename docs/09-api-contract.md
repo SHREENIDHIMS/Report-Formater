@@ -64,6 +64,8 @@ Every version response carries `status`, `is_verified` (derived, never client-co
 
 ### Upload and processing
 - `POST /uploads/initiate` — create upload session, return short-lived upload URL or multipart instructions.
+  Accepts an optional `template_version_id` (WEB-003); the server validates it against the project's
+  course/report type and pins it onto the first document version.
 - `POST /uploads/{upload_id}/complete` — verify object exists, size/checksum, enqueue inspection.
 - `GET /jobs/{job_id}` — status/progress/safe failure code.
 - `POST /documents/{document_id}/format-previews` — create dry-run transformation plan.
