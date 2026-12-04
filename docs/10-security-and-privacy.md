@@ -32,6 +32,12 @@ Key threats:
 - Clean temporary files and worker home directories after each job.
 - Use separate service account/credentials with access only to job objects.
 
+### Implemented in UPLOAD-001, and open gaps
+
+Uploads stream into a private quarantine folder, must match the declared size and SHA-256, and are checked from the ZIP directory (size, entry count, ratio) before anything is decompressed. Outside `APP_ENV=development` every upload is refused until a real malware scanner is integrated.
+
+Open before any public deployment: no malware engine; the safety checks run in a thread of the API process, not an isolated worker; no rate limit or per-user quota; expired and abandoned uploads are not purged; local-disk storage only; a database connection is held while file bytes arrive.
+
 ## 4. Authorization controls
 
 - Authenticate every private API route.

@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 const modes = [
   {
     number: "01",
@@ -5,6 +7,7 @@ const modes = [
     description:
       "Upload an existing Word report. Review detected sections and formatting changes before applying them.",
     tag: "I already have a DOCX",
+    available: true,
   },
   {
     number: "02",
@@ -12,6 +15,7 @@ const modes = [
     description:
       "Start with a guided report outline. Add chapters, tables, figures and references in a structured editor.",
     tag: "Start from scratch",
+    available: false,
   },
   {
     number: "03",
@@ -19,6 +23,7 @@ const modes = [
     description:
       "Import your report, apply safe formatting fixes, then edit and complete it in the browser.",
     tag: "Format + continue editing",
+    available: true,
   },
 ];
 
@@ -30,7 +35,7 @@ const benefits = [
 
 export default function Home() {
   return (
-    <main>
+    <main className="landing">
       <header className="topbar shell">
         <a className="brand" href="#top" aria-label="VTU Report Studio home">
           <span className="brand-mark">R</span>
@@ -41,7 +46,7 @@ export default function Home() {
           <a href="#modes">Workflows</a>
           <a href="#trust">Why Report Studio</a>
         </nav>
-        <a className="nav-cta" href="#start">Get started <span aria-hidden="true">↗</span></a>
+        <Link className="nav-cta" href="/dashboard">Get started <span aria-hidden="true">↗</span></Link>
       </header>
 
       <section className="hero shell" id="top">
@@ -54,9 +59,10 @@ export default function Home() {
             editable Word document plus PDF.
           </p>
           <div className="hero-actions" id="start">
-            <a className="button-primary" href="#modes">Start your report <span aria-hidden="true">→</span></a>
+            <Link className="button-primary" href="/dashboard">Start your report <span aria-hidden="true">→</span></Link>
             <a className="button-quiet" href="#how-it-works">See how it works</a>
           </div>
+          <p className="availability">Available today: projects and DOCX upload. Manual mode, formatting, editing, validation and export are not available yet.</p>
           <div className="hero-note"><span className="note-check">✓</span> Student-first · No college account required</div>
         </div>
 
@@ -99,7 +105,11 @@ export default function Home() {
               <div className="mode-tag">{mode.tag}</div>
               <h3>{mode.title}</h3>
               <p>{mode.description}</p>
-              <a href="#how-it-works" aria-label={`Learn about ${mode.title} mode`}>Explore workflow <span aria-hidden="true">↗</span></a>
+              {mode.available ? (
+                <Link href="/dashboard" aria-label={`Start with ${mode.title} mode`}>Start with a project <span aria-hidden="true">→</span></Link>
+              ) : (
+                <span className="mode-unavailable">Not yet available</span>
+              )}
             </article>
           ))}
         </div>

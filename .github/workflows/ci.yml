@@ -11,6 +11,22 @@ jobs:
     defaults:
       run:
         working-directory: apps/api
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: vtu
+          POSTGRES_PASSWORD: local-dev-only
+          POSTGRES_DB: vtu_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vtu -d vtu_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://vtu:local-dev-only@localhost:5432/vtu_test
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -21,6 +37,7 @@ jobs:
       - run: uv run --locked pytest
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check app tests
+      - run: uv run --locked mypy app
 
   web:
     runs-on: ubuntu-latest
@@ -36,4 +53,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @vtu-report-studio/web typecheck
       - run: pnpm --filter @vtu-report-studio/web lint
+      - run: pnpm --filter @vtu-report-studio/web test
       - run: pnpm --filter @vtu-report-studio/web build

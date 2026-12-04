@@ -1,6 +1,19 @@
 # Proposed data model
 
-This is a domain model proposal. Convert it into SQLAlchemy models and Alembic migrations in a later ticket. Use UUID primary keys and timezone-aware timestamps.
+This is a domain model proposal. Use UUID primary keys and timezone-aware timestamps.
+
+## Implementation status (DB-001)
+
+Implemented in `apps/api/app/models` with migration `0001`: User, Project, Template, TemplateVersion, Document, DocumentVersion, ProcessingJob, Order, Entitlement; plus Upload (UPLOAD-001, migration `0002`), an upload session holding the declared size and checksum, status and resulting report, version and job. Not yet implemented: ProjectMember, DocumentAsset, ValidationRun, ValidationFinding, PaymentEvent, AuditEvent. Until ProjectMember exists, repository access is owner-only.
+
+Choices made where this proposal was silent:
+- Statuses: user `active|suspended|deleted`; project `active|archived`; job `queued|running|succeeded|failed|cancelled`; order `pending|paid|failed|refunded`.
+- Project has `deleted_at` (soft delete). `scheme_code` is nullable so scheme applicability is never inferred.
+- Job idempotency scope is (project, job type, key); order scope is (user, key).
+- One entitlement per (order, type), with a required expiry.
+- Database triggers reject updates to document versions, and content changes or deletion of published template versions.
+- `verified` and `published` template versions require `verified_at` and `verified_by`.
+- Deletes of document versions are not blocked by trigger, leaving room for the retention purge; foreign keys use no cascades.
 
 ## 1. Entities
 
