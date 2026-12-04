@@ -43,6 +43,9 @@ class ParagraphStyleInfo(BaseModel):
 
 class ParagraphInfo(BaseModel):
     index: int = Field(description="Zero-based paragraph index in document order")
+    body_index: int | None = Field(
+        default=None, description="Position of this paragraph among top-level body blocks"
+    )
     style: ParagraphStyleInfo = Field(default_factory=ParagraphStyleInfo)
     text: str = Field(default="", description="Extracted text content")
     text_length: int = Field(default=0)
@@ -79,9 +82,15 @@ class TableCellInfo(BaseModel):
 
 class TableInfo(BaseModel):
     index: int = Field(description="Zero-based table index in document order")
+    body_index: int | None = Field(
+        default=None, description="Position among top-level body blocks; null for nested tables"
+    )
     row_count: int = Field(default=0)
     col_count: int = Field(default=0)
     cell_count: int = Field(default=0)
+    rows: list[list[str]] = Field(
+        default_factory=list, description="Plain text per cell, in row order"
+    )
     has_merged_cells: bool = Field(default=False)
     is_nested: bool = Field(default=False)
     has_borders: bool = Field(default=False)
@@ -89,6 +98,12 @@ class TableInfo(BaseModel):
 
 class ImageInfo(BaseModel):
     index: int = Field(description="Zero-based image index")
+    body_index: int | None = Field(
+        default=None, description="Position of the containing top-level body block"
+    )
+    paragraph_index: int | None = Field(
+        default=None, description="Top-level paragraph containing the drawing, when applicable"
+    )
     relationship_id: str | None = Field(default=None, description="r:embed / r:link target")
     content_type: str | None = Field(
         default=None, description="MIME type from [Content_Types].xml / target extension"

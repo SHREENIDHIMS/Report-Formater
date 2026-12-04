@@ -81,3 +81,14 @@
 **Reason:** DOC-003 runs asynchronously, so it cannot populate the column at insert time. A separate profile table would duplicate the version's identity and leave the existing column unused. The profile is derived analysis output; the original bytes, checksum, object key and template pin remain immutable.  
 **Consequence:** Re-analysis can replace the inventory without creating a version, and the job row records each attempt. Content immutability is still enforced and tested. If profiles ever need an append-only audit history, move them to a dedicated table rather than widening the trigger further.
 
+## ADR-014 — Document IR v1 is a lossy, provenance-linked view; the original package stays authoritative
+**Status:** Accepted (implemented by DOC-004).  
+**Decision:**
+- `DocumentIR` v1 is a Pydantic model (`app/document_engine/ir`) with a discriminated block union: `paragraph`, `heading`, `list`, `table`, `image`. Unknown block kinds are rejected.
+- Imported blocks carry `SourceProvenance` (source version, importer version, part, body index, paragraph/table/image index, relationship id). Manually authored content may omit it.
+- `build_import_ir` maps only structures the importer actually represents. Empty paragraphs, nested tables, floating-image placement and anything classified `warn_limited`/`unsupported` are not represented as editable content; each is written to `limitations` and remains in the immutable original.
+- Mapping is deterministic: block/section ids depend only on source positions and the importer version. Level-1 headings start sections; lower headings become `heading` blocks; numbering is resolved from paragraph properties and, when absent, from the paragraph style.
+- A parse failure returns an empty IR with an explicit limitation instead of invented content.
+**Reason:** DOC-004 has to give the formatter and editor a stable shape without pretending the IR round-trips every DOCX feature. Recording provenance and limitations is the only honest way to keep the original as the source of truth while still enabling later transforms.  
+**Consequence:** FMT-001/FMT-002 operate on IR blocks and must consult `limitations` before promising fidelity. Preserving nested tables, floating anchors, equations, fields or tracked changes needs a later IR revision and new mapping tests; until then the UI must disclose that they are preserved but not editable. No API or UI exposes the IR yet.
+

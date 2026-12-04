@@ -74,21 +74,36 @@ Do not promise support for a feature until corpus tests demonstrate fidelity.
 
 ## 5. Canonical Document IR
 
-For documents created in-app, use a stable semantic JSON model. It is not intended to represent every OOXML feature.
+For documents created in-app and for the supported structures of an imported DOCX, use a stable semantic JSON model. It is not intended to represent every OOXML feature, and it never replaces the original package.
 
-Top-level concept:
-- `schema_version`
-- `document_id`, `template_id`, `template_version`
+Implemented in DOC-004 as `apps/api/app/document_engine/ir` (`models.py`, `mapping.py`).
+
+Top-level shape:
+- `schema_version` (currently `1.0`)
+- `document_id`
+- `template` (`id`, `version`, declared `status`) or `null`
 - `metadata` (project title, students, programme, guide, department, year)
-- `sections[]` with stable IDs, `kind`, `title`, `required`, `children[]`
-- content blocks: paragraph, heading, list, table, image, equation, page_break, reference_entry, caption
-- asset references (private object key, checksum, dimensions, alt text)
-- provenance for imported blocks (source part/paragraph ID where available)
-- user-editable flags and style tokens.
+- `sections[]` with stable IDs, `kind`, `title`, `required`, optional provenance, `children[]`
+- content blocks (discriminated on `kind`): `paragraph`, `heading`, `list`, `table`, `image`
+- `assets[]` (private object key, checksum, dimensions, alt text)
+- `provenance` (`created_by`, source version, importer version)
+- `limitations[]` — what the IR does not represent, with the original left unchanged
 
-See `docs/examples/document-ir.example.json`.
+Every imported block carries `SourceProvenance`: source document version, importer version, source part, body index, paragraph/table/image index and relationship id where applicable. Manually authored content may omit it.
 
-For imported DOCX, keep the original package and maintain mapping from supported IR elements back to original OOXML elements. Do not flatten all content into plain text.
+Import mapping rules (`build_import_ir`):
+- Blocks are ordered by their position among top-level body blocks, not by python-docx collection order.
+- A level-1 heading starts a section and supplies its title; lower-level headings become `heading` blocks. Section kind is not guessed beyond `chapter`/`body`.
+- Consecutive numbered paragraphs with the same numbering id become one `list`; ordered vs. bullet comes from the numbering format. Numbering that lives on the paragraph style (for example Word's `List Bullet`) is resolved too.
+- Tables keep their cell text in row order. Merged cells are flagged; nested tables are preserved in the original but not emitted as nested IR tables.
+- Inline images become `image` blocks with content type, millimetre dimensions, placement and relationship id.
+- Empty paragraphs are layout, not content, and are omitted from the IR.
+- A parse failure returns an empty IR with an explicit limitation, never invented content.
+- The mapping is deterministic: ids depend only on source positions and the importer version, so the same input produces byte-identical JSON.
+
+See `docs/examples/document-ir.example.json` for the manual-authoring shape; a test validates it against the schema.
+
+For imported DOCX, keep the original package and maintain the mapping from supported IR elements back to original OOXML elements. Do not flatten all content into plain text.
 
 ## 6. Transformation plan
 

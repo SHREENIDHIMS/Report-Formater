@@ -10,13 +10,15 @@ A student can create a project, choose a template, upload a `.docx`, and see the
 parses the package, and stores a feature inventory, support counts and warnings on the version. The
 report screen polls the job while it is queued or running, then shows that inventory, its support
 levels and warnings. Templates can be listed and inspected through the public read-only registry API.
-Nothing formats, validates or exports a document yet, and the UI says so.
+A Document IR library maps the supported imported structures to a stable schema with provenance. Nothing
+formats, validates or exports a document yet, and the UI says so.
 
 | Ticket | State |
 |---|---|
 | DOC-001 DOCX import spike | Done (parser and package validation in `apps/api/app/document_engine/importing`) |
 | DOC-002 DOCX to PDF render spike | Done as a spike (`apps/api/app/rendering`, `apps/api/worker/rendering`) |
 | DOC-003 Document inventory worker | Done: DB-backed claim/retry, stored import profile, `python -m app.worker.imports`, read endpoint |
+| DOC-004 Document IR v1 | Done as a library: schema, deterministic import mapping, provenance and limitations. No API or UI uses it yet |
 | VAL-001 Rule validator v1 | Done as a library; no API or UI uses it yet |
 | DB-001 Core schema and migrations | Done |
 | AUTH-001 Authentication adapter | **Backend only**: token verification. No sign-in UI, not tried against a real provider |
@@ -33,15 +35,14 @@ Suggested order. Each item depends on the ones before it unless noted.
 
 | # | Ticket | What is missing |
 |---|---|---|
-| 1 | DOC-004 Document IR v1 | Stable schema for imported and manually authored content |
-| 2 | FMT-001 Formatting plan | Deterministic dry run of template rules |
-| 3 | FMT-002 DOCX transformation | New immutable version, change report, restore |
-| 4 | RENDER-001 Render and page inspection | Turn the DOC-002 spike into an isolated job with page checks and thumbnails |
-| 5 | WEB-005 / WEB-006 | Before/after preview; validation findings and navigation (expose VAL-001 through the API) |
-| 6 | EDIT-001 / EDIT-002 | Structured manual editor and hybrid editing. Manual mode is disabled in the UI today |
-| 7 | EXP-001 Export bundle | Final DOCX + PDF + manifest |
-| 8 | PAY-001 to PAY-003 | Price catalogue, sandbox checkout, webhooks, server-side export entitlement |
-| 9 | OPS-001, LEGAL-001, PILOT-001 | Deployment, observability, policies, student pilot |
+| 1 | FMT-001 Formatting plan | Deterministic dry run of template rules |
+| 2 | FMT-002 DOCX transformation | New immutable version, change report, restore |
+| 3 | RENDER-001 Render and page inspection | Turn the DOC-002 spike into an isolated job with page checks and thumbnails |
+| 4 | WEB-005 / WEB-006 | Before/after preview; validation findings and navigation (expose VAL-001 through the API) |
+| 5 | EDIT-001 / EDIT-002 | Structured manual editor and hybrid editing. Manual mode is disabled in the UI today |
+| 6 | EXP-001 Export bundle | Final DOCX + PDF + manifest |
+| 7 | PAY-001 to PAY-003 | Price catalogue, sandbox checkout, webhooks, server-side export entitlement |
+| 8 | OPS-001, LEGAL-001, PILOT-001 | Deployment, observability, policies, student pilot |
 
 Independent work that can start now: **WEB-001** (pricing placeholder, FAQ, login page — the sign-in
 pattern is in the design kit), **WEB-002** (recent reports and job status on the dashboard; needs a
@@ -65,6 +66,10 @@ branches and the official guideline or college circular, with source links and t
   profile and the safe explanation. The inventory is not a validation result or an approval.
 - Job progress is polled by the report screen every 3 seconds while a job is queued or running. It is
   not push, and closing the page stops the polling; the worker keeps running independently.
+- The Document IR (DOC-004) represents paragraphs, headings, lists, tables and images only. Empty
+  paragraphs, nested tables, floating-image placement, equations, fields, tracked changes and other
+  unsupported constructs are preserved in the original but are not editable through the IR; the mapper
+  lists them in `limitations`. No formatter or editor consumes the IR yet.
 - No real malware scanner. Uploads are refused outside development until one is configured.
 - Upload safety checks run in an API-process thread, not an isolated worker.
 - No rate limits or storage quotas; abandoned uploads and deleted data are not purged.
