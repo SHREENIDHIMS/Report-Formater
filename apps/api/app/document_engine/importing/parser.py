@@ -50,9 +50,65 @@ def _tag(local: str) -> str:
 
 
 def _safe_text(element: etree._Element | None) -> str:
+    """Text of a table cell, read from its OOXML text nodes.
+
+    python-docx proxies ``.text`` onto paragraph and run elements, so lxml's
+    ``itertext()`` repeats the same string at every level. Walk ``w:t``,
+    ``w:tab`` and breaks explicitly instead.
+    """
     if element is None:
         return ""
-    return "".join(element.itertext())
+    parts: list[str] = []
+    for node in element.iter():
+        if node.tag == _tag("t"):
+            parts.append(node.text or "")
+        elif node.tag == _tag("tab"):
+            parts.append("\t")
+        elif node.tag in (_tag("br"), _tag("cr")):
+            parts.append("\n")
+    return "".join(parts)
+
+
+def _element_path(element: etree._Element) -> str | None:
+    """Stable path inside the part, used to line blocks up with body order."""
+    try:
+        return element.getroottree().getpath(element)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _body_path_map(document: Document) -> dict[str, int]:
+    """Map each top-level body block path to its position."""
+    try:
+        body = document.element.body
+    except Exception:  # noqa: BLE001
+        return {}
+    positions: dict[str, int] = {}
+    for position, child in enumerate(body):
+        path = _element_path(child)
+        if path is not None:
+            positions[path] = position
+    return positions
+
+
+def _body_index_for(element: etree._Element, positions: dict[str, int]) -> int | None:
+    """The nearest ancestor (or self) that is a top-level body block."""
+    current: etree._Element | None = element
+    while current is not None:
+        path = _element_path(current)
+        if path is not None and path in positions:
+            return positions[path]
+        current = current.getparent()
+    return None
+
+
+def _ancestor(element: etree._Element, local_name: str) -> etree._Element | None:
+    current = element.getparent()
+    while current is not None:
+        if current.tag == _tag(local_name):
+            return current
+        current = current.getparent()
+    return None
 
 
 def _paragraph_text(p) -> str:
@@ -110,7 +166,7 @@ def _has_hyperlink(p) -> bool:
 def _field_types_in_element(element: etree._Element) -> list[str]:
     found: list[str] = []
     try:
-        for instr in element.iter(f".//{_tag('instrText')}"):
+        for instr in element.iter(_tag("instrText")):
             text = instr.text or ""
             for m in _FIELD_NAME_RE.finditer(text):
                 found.append(m.group(1).upper())
@@ -176,23 +232,55 @@ def _load_numbering(document: Document) -> _NumberingContext:
     return ctx
 
 
+def _numbering_from_p_pr(p_pr: etree._Element | None) -> tuple[str | None, int | None]:
+    """Read numId/ilvl from a pPr element, if present."""
+    if p_pr is None:
+        return None, None
+    num_pr = p_pr.find(_tag("numPr"))
+    if num_pr is None:
+        return None, None
+    num_id_el = num_pr.find(_tag("numId"))
+    ilvl_el = num_pr.find(_tag("ilvl"))
+    num_id = num_id_el.get(qn("w:val")) if num_id_el is not None else None
+    level = None
+    if ilvl_el is not None and ilvl_el.get(qn("w:val")) is not None:
+        try:
+            level = int(ilvl_el.get(qn("w:val")))
+        except (TypeError, ValueError):
+            level = None
+    return num_id, level
+
+
+def _style_numbering(p) -> tuple[str | None, int | None]:
+    """Numbering can live on the paragraph style (e.g. Word's List Bullet)."""
+    try:
+        style = p.style
+        seen: set[str] = set()
+        while style is not None:
+            style_id = getattr(style, "style_id", None) or ""
+            if style_id in seen:
+                break
+            seen.add(style_id)
+            element = getattr(style, "element", None)
+            if element is not None:
+                num_id, level = _numbering_from_p_pr(element.find(_tag("pPr")))
+                if num_id is not None:
+                    return num_id, level
+            style = style.base_style
+    except Exception:  # noqa: BLE001
+        pass
+    return None, None
+
+
 def _resolve_numbering(
     p, ctx: _NumberingContext
 ) -> tuple[bool, str | None, int | None, str | None]:
     """Return (has_numbering, num_id, level, format) for a paragraph."""
     try:
         p_pr = p._p.find(_tag("pPr"))
-        if p_pr is None:
-            return False, None, None, None
-        num_id_el = p_pr.find(_tag("numId"))
-        ilvl_el = p_pr.find(_tag("ilvl"))
-        num_id = num_id_el.get(qn("w:val")) if num_id_el is not None else None
-        level = None
-        if ilvl_el is not None and ilvl_el.get(qn("w:val")) is not None:
-            try:
-                level = int(ilvl_el.get(qn("w:val")))
-            except (TypeError, ValueError):
-                level = None
+        num_id, level = _numbering_from_p_pr(p_pr)
+        if num_id is None:
+            num_id, level = _style_numbering(p)
         fmt = None
         if num_id and ctx.numbering_root is not None:
             abs_id = ctx.num_id_to_abstract.get(num_id)
@@ -222,6 +310,7 @@ def _collect_paragraphs(
     document: Document, ctx: _NumberingContext
 ) -> tuple[list[ParagraphInfo], dict[str, Any]]:
     paragraphs: list[ParagraphInfo] = []
+    body_positions = _body_path_map(document)
     total_runs = 0
     heading_count = 0
     list_paragraphs = 0
@@ -242,6 +331,7 @@ def _collect_paragraphs(
 
         info = ParagraphInfo(
             index=index,
+            body_index=body_positions.get(_element_path(p._p) or ""),
             style=style,
             text=text,
             text_length=len(text),
@@ -309,6 +399,7 @@ def _collect_headings(paragraphs: list[ParagraphInfo]) -> list[HeadingInfo]:
 
 def _collect_tables(document: Document) -> list[TableInfo]:
     tables: list[TableInfo] = []
+    body_positions = _body_path_map(document)
     try:
         all_tables = document.element.iter(_tag("tbl"))
     except Exception:  # noqa: BLE001
@@ -324,9 +415,12 @@ def _collect_tables(document: Document) -> list[TableInfo]:
         has_merged = False
         is_nested = False
         has_borders = False
+        cell_text: list[list[str]] = []
         for row in rows:
+            row_text: list[str] = []
             for tc in row.findall(_tag("tc")):
                 cell_count += 1
+                row_text.append(_safe_text(tc).strip())
                 grid_span = tc.find(_tag("gridSpan"))
                 if grid_span is not None:
                     try:
@@ -339,14 +433,17 @@ def _collect_tables(document: Document) -> list[TableInfo]:
                     has_merged = True
                 if tc.find(f".//{_tag('tbl')}") is not None:
                     is_nested = True
+            cell_text.append(row_text)
         if tbl.find(_tag("tblBorders")) is not None:
             has_borders = True
         tables.append(
             TableInfo(
                 index=index,
+                body_index=body_positions.get(_element_path(tbl) or ""),
                 row_count=len(rows),
                 col_count=grid_col_count,
                 cell_count=cell_count,
+                rows=cell_text,
                 has_merged_cells=has_merged,
                 is_nested=is_nested,
                 has_borders=has_borders,
@@ -374,10 +471,18 @@ def _content_type_for_target(zf: ZipFile, target: str) -> str | None:
 
 
 def _relationship_target(document: Document, rid: str) -> str | None:
+    """Resolve a relationship id to a package part name where possible."""
     try:
-        return document.part.rels[rid].target  # type: ignore[attr-defined]
+        rel = document.part.rels[rid]  # type: ignore[attr-defined]
     except Exception:  # noqa: BLE001
         return None
+    try:
+        partname = getattr(rel.target_part, "partname", None)
+        if partname is not None:
+            return str(partname)
+    except Exception:  # noqa: BLE001
+        pass
+    return getattr(rel, "target", None)
 
 
 def _collect_images(document: Document, zf: ZipFile) -> list[ImageInfo]:
@@ -387,7 +492,12 @@ def _collect_images(document: Document, zf: ZipFile) -> list[ImageInfo]:
     except Exception:  # noqa: BLE001
         return images
 
-    for index, drawing in enumerate(body.iter(f".//{_tag('drawing')}")):
+    body_positions = _body_path_map(document)
+    paragraph_positions = {
+        _element_path(p._p): index for index, p in enumerate(document.paragraphs)
+    }
+
+    for index, drawing in enumerate(body.iter(_tag("drawing"))):
         anchor = drawing.find(f".//{{{WP}}}anchor")
         inline = drawing.find(f".//{{{WP}}}inline")
         if anchor is not None:
@@ -405,8 +515,8 @@ def _collect_images(document: Document, zf: ZipFile) -> list[ImageInfo]:
 
         width_emu = height_emu = None
         if extent is not None:
-            cx = extent.get(qn("w:cx"))
-            cy = extent.get(qn("w:cy"))
+            cx = extent.get("cx")
+            cy = extent.get("cy")
             if cx is not None:
                 try:
                     width_emu = int(cx)
@@ -419,7 +529,7 @@ def _collect_images(document: Document, zf: ZipFile) -> list[ImageInfo]:
                     height_emu = None
 
         rid = None
-        for blip in drawing.iter(f".//{{{A}}}blip"):
+        for blip in drawing.iter(f"{{{A}}}blip"):
             rid = blip.get(qn("r:embed")) or blip.get(qn("r:link"))
             break
 
@@ -430,9 +540,15 @@ def _collect_images(document: Document, zf: ZipFile) -> list[ImageInfo]:
             if rel_target:
                 content_type = _content_type_for_target(zf, rel_target.lstrip("/"))
 
+        paragraph = _ancestor(drawing, "p")
+        paragraph_path = _element_path(paragraph) if paragraph is not None else None
+        paragraph_index = paragraph_positions.get(paragraph_path) if paragraph_path else None
+
         images.append(
             ImageInfo(
                 index=index,
+                body_index=_body_index_for(drawing, body_positions),
+                paragraph_index=paragraph_index,
                 relationship_id=rid,
                 content_type=content_type,
                 width_emu=width_emu,
