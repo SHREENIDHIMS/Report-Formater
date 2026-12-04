@@ -41,7 +41,7 @@ Choices made where this proposal was silent:
 
 ### DocumentVersion
 - `id`, `document_id`, `parent_version_id`, `version_number`, `source_kind` (`upload`, `manual`, `transform`, `edit`, `restore`), `template_version_id`, `object_key`, `mime_type`, `size_bytes`, `sha256`, `page_count`, `pipeline_version`, `import_profile_json`, `created_by_user_id`, `created_at`.
-- Immutable after creation. Unique `(document_id, version_number)`.
+- Content columns are immutable after creation. `import_profile_json` is derived analysis metadata and may be filled or replaced by the DOC-003 worker. Unique `(document_id, version_number)`.
 
 ### DocumentAsset
 - `id`, `document_version_id`, `asset_kind`, `object_key`, `sha256`, `mime_type`, `size_bytes`, `metadata_json`.

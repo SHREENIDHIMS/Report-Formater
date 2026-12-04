@@ -6,14 +6,16 @@ Last updated: 2026-12-04. Ticket definitions and acceptance criteria are in
 ## 1. What works today
 
 A student can create a project, choose a template, upload a `.docx`, and see the saved original
-(version 1, pinned to the chosen template version) and a **queued** import job. Templates can be listed
-and inspected through the public read-only registry API. Nothing analyses, formats, validates or exports
-a document yet, and the UI says so.
+(version 1, pinned to the chosen template version). A separate import worker claims the queued job,
+parses the package, and stores a feature inventory, support counts and warnings on the version. The
+inventory is readable through the API. Templates can be listed and inspected through the public
+read-only registry API. Nothing formats, validates or exports a document yet, and the UI says so.
 
 | Ticket | State |
 |---|---|
 | DOC-001 DOCX import spike | Done (parser and package validation in `apps/api/app/document_engine/importing`) |
 | DOC-002 DOCX to PDF render spike | Done as a spike (`apps/api/app/rendering`, `apps/api/worker/rendering`) |
+| DOC-003 Document inventory worker | Done: DB-backed claim/retry, stored import profile, `python -m app.worker.imports`, read endpoint. No UI yet (WEB-004) |
 | VAL-001 Rule validator v1 | Done as a library; no API or UI uses it yet |
 | DB-001 Core schema and migrations | Done |
 | AUTH-001 Authentication adapter | **Backend only**: token verification. No sign-in UI, not tried against a real provider |
@@ -29,17 +31,16 @@ Suggested order. Each item depends on the ones before it unless noted.
 
 | # | Ticket | What is missing |
 |---|---|---|
-| 1 | DOC-003 Inventory worker | A worker that takes queued import jobs, parses the package, stores the feature inventory, warnings and support profile. Needs Redis + Celery (or an ADR for a replacement) |
-| 2 | WEB-004 Import review UI | Show progress, inventory and warnings from DOC-003 |
-| 3 | DOC-004 Document IR v1 | Stable schema for imported and manually authored content |
-| 4 | FMT-001 Formatting plan | Deterministic dry run of template rules |
-| 5 | FMT-002 DOCX transformation | New immutable version, change report, restore |
-| 6 | RENDER-001 Render and page inspection | Turn the DOC-002 spike into an isolated job with page checks and thumbnails |
-| 7 | WEB-005 / WEB-006 | Before/after preview; validation findings and navigation (expose VAL-001 through the API) |
-| 8 | EDIT-001 / EDIT-002 | Structured manual editor and hybrid editing. Manual mode is disabled in the UI today |
-| 9 | EXP-001 Export bundle | Final DOCX + PDF + manifest |
-| 10 | PAY-001 to PAY-003 | Price catalogue, sandbox checkout, webhooks, server-side export entitlement |
-| 11 | OPS-001, LEGAL-001, PILOT-001 | Deployment, observability, policies, student pilot |
+| 1 | WEB-004 Import review UI | Show job progress, the stored inventory, support counts and warnings from DOC-003 |
+| 2 | DOC-004 Document IR v1 | Stable schema for imported and manually authored content |
+| 3 | FMT-001 Formatting plan | Deterministic dry run of template rules |
+| 4 | FMT-002 DOCX transformation | New immutable version, change report, restore |
+| 5 | RENDER-001 Render and page inspection | Turn the DOC-002 spike into an isolated job with page checks and thumbnails |
+| 6 | WEB-005 / WEB-006 | Before/after preview; validation findings and navigation (expose VAL-001 through the API) |
+| 7 | EDIT-001 / EDIT-002 | Structured manual editor and hybrid editing. Manual mode is disabled in the UI today |
+| 8 | EXP-001 Export bundle | Final DOCX + PDF + manifest |
+| 9 | PAY-001 to PAY-003 | Price catalogue, sandbox checkout, webhooks, server-side export entitlement |
+| 10 | OPS-001, LEGAL-001, PILOT-001 | Deployment, observability, policies, student pilot |
 
 Independent work that can start now: **WEB-001** (pricing placeholder, FAQ, login page — the sign-in
 pattern is in the design kit), **WEB-002** (recent reports and job status on the dashboard; needs a
@@ -55,6 +56,12 @@ branches and the official guideline or college circular, with source links and t
 
 - The chosen template version is recorded and pinned, but no formatting is applied yet (FMT-001/FMT-002).
   The upload and success screens say this explicitly.
+- The import worker is a polling process, not a supervised deployment. Run it with `make api-worker`
+  (or `python -m app.worker.imports loop`). It must share `LOCAL_STORAGE_PATH` and `DATABASE_URL` with the
+  API. Only local storage is implemented. Parsing runs in that process, not in a separately constrained
+  container; add memory/CPU limits before untrusted production traffic.
+- A parse failure stores the profile and fails the job honestly; the UI for that arrives in WEB-004.
+  The inventory is not a validation result or an approval.
 - No real malware scanner. Uploads are refused outside development until one is configured.
 - Upload safety checks run in an API-process thread, not an isolated worker.
 - No rate limits or storage quotas; abandoned uploads and deleted data are not purged.
@@ -88,7 +95,9 @@ docker compose up -d postgres
 cd apps/api && uv sync --all-groups && uv run alembic upgrade head
 uv run python -m app.scripts.sync_templates
 uv run uvicorn app.main:app --reload --port 8000
-# second terminal, from the repository root
+# second terminal, from apps/api: process queued import jobs
+uv run python -m app.worker.imports loop
+# third terminal, from the repository root
 pnpm install && pnpm --filter @vtu-report-studio/web dev
 ```
 

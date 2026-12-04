@@ -68,6 +68,8 @@ Every version response carries `status`, `is_verified` (derived, never client-co
   course/report type and pins it onto the first document version.
 - `POST /uploads/{upload_id}/complete` — verify object exists, size/checksum, enqueue inspection.
 - `GET /jobs/{job_id}` — status/progress/safe failure code.
+- `GET /documents/{document_id}/versions/{version_id}/import-profile` — the stored DOC-003 inventory
+  (`job_status` plus `profile`, or `profile: null` until the worker finishes).
 - `POST /documents/{document_id}/format-previews` — create dry-run transformation plan.
 - `POST /format-previews/{preview_id}/apply` — apply accepted changes and create version.
 

@@ -85,8 +85,16 @@ error_code, error_message, created_at, started_at, finished_at}`.
 `GET /documents/{id}/jobs` → `{items: Job[]}` newest first.
 
 `status`: `queued` | `running` | `succeeded` | `failed` | `cancelled`.
-**No worker runs import analysis yet (DOC-003), so jobs stay `queued`.** The UI must say so
-and must not show a spinner that implies progress.
+DOC-003 processes `import` jobs. The job is `queued` until the worker claims it, then `running`, then
+`succeeded` (or `failed` with a safe `error_code`). Import failures do not delete the original version.
+`GET /documents/{document_id}/versions/{version_id}/import-profile` → `{document_id, version_id,
+job_id, job_status, profile}`. `profile` is null until the worker stores it. The profile contains
+`schema_version`, `checksum_sha256`, `parsed_ok`, `totals`, `support_counts`, `features`, `unsupported_elements`,
+`warnings` and `package_validation`; it is an inventory, not a validation score or approval.
+
+Import job failure codes (safe to show; no document text):
+`IMPORT_PARSE_FAILED`, `IMPORT_INPUT_MISSING`, `IMPORT_CHECKSUM_MISMATCH`, `IMPORT_FAILED`,
+`IMPORT_WRONG_JOB_TYPE`, `IMPORT_WORKER_LOST`.
 
 `warnings` codes: `EXTERNAL_LINKS` (the file references external targets; they are not fetched).
 
@@ -109,4 +117,5 @@ and must not show a spinner that implies progress.
 
 ## Not available yet (do not fake in the UI)
 
-Import results, formatting preview, editor, validation findings, export, payment.
+Formatting preview, editor, validation findings, export, payment. The import inventory API exists
+(DOC-003) but the review screen is WEB-004.

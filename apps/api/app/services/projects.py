@@ -68,3 +68,15 @@ async def list_versions(
 ) -> list[DocumentVersion]:
     await require_document(session, actor_id, document_id)
     return await DocumentRepository(session).list_versions(actor_id, document_id)
+
+
+async def require_version(
+    session: AsyncSession,
+    actor_id: uuid.UUID,
+    document_id: uuid.UUID,
+    version_id: uuid.UUID,
+) -> DocumentVersion:
+    version = await DocumentRepository(session).get_version(actor_id, version_id)
+    if version is None or version.document_id != document_id:
+        raise not_found()
+    return version
