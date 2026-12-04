@@ -1,30 +1,15 @@
-import Link from "next/link";
+import { Navigation } from "@/components/shell/navigation.tsx";
 
 export default function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <>
-      <a className="skip-link" href="#content">
-        Skip to content
-      </a>
-      <header className="topbar shell">
-        <Link className="brand" href="/" aria-label="VTU Report Studio home">
-          <span className="brand-mark">R</span>
-          <span>
-            report<span className="brand-light">studio</span>
-          </span>
-        </Link>
-        <nav aria-label="Main navigation">
-          <Link className="nav-cta" href="/dashboard">
-            Dashboard
-          </Link>
-        </nav>
-      </header>
-      <main className="app shell" id="content" tabIndex={-1}>
-        {children}
+    <div className="app-content flex min-h-screen flex-col">
+      <Navigation />
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[100rem] flex-1 px-4 pt-4 focus:outline-none sm:px-6 lg:pr-12">
+        <div className="max-w-4xl space-y-8">{children}</div>
       </main>
-      <footer className="footer shell">
-        <p>Independent student tool. Template applicability must be checked against the selected scheme and college instructions.</p>
+      <footer className="mx-auto w-full max-w-[100rem] px-4 pb-28 pt-10 text-xs text-muted sm:px-6 lg:pb-8 lg:pr-12">
+        Independent student tool. Template applicability must be checked against the selected scheme and college instructions.
       </footer>
-    </>
+    </div>
   );
 }

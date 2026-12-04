@@ -5,6 +5,7 @@ import { api } from "@/lib/api/client.ts";
 import { toApiError, type ApiError } from "@/lib/api/errors.ts";
 import type { Project } from "@/lib/api/types.ts";
 import { checkTitle } from "@/lib/format.ts";
+import { useConfirm } from "./feedback/FeedbackProvider.tsx";
 import { Dialog, ErrorPanel, Field } from "./ui.tsx";
 
 export type ProjectChange = "renamed" | "archived" | "restored" | "deleted";
@@ -17,32 +18,33 @@ export function ProjectActions({
   project: Project;
   onChanged: (change: ProjectChange, title: string) => void;
 }) {
-  const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
+  const confirm = useConfirm();
+  const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState(project.title);
   const [titleError, setTitleError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<ProjectChange | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
 
   async function run(change: ProjectChange, action: () => Promise<unknown>, name = project.title) {
     if (busy) return;
-    setBusy(true);
+    setBusy(change);
     setError(null);
     try {
       await action();
-      setDialog(null);
+      setRenaming(false);
       onChanged(change, name);
     } catch (caught) {
       setError(toApiError(caught));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  function open(next: "rename" | "delete") {
+  function openRename() {
     setTitle(project.title);
     setTitleError(null);
     setError(null);
-    setDialog(next);
+    setRenaming(true);
   }
 
   function rename(event: FormEvent) {
@@ -54,74 +56,63 @@ export function ProjectActions({
     void run("renamed", () => api.updateProject(project.id, { title: next }), next);
   }
 
+  async function remove() {
+    if (busy) return;
+    const confirmed = await confirm({
+      title: "Delete this project?",
+      message: `“${project.title}” and its reports will be removed from your projects. This app cannot undo a deletion. To only put it aside, archive it instead.`,
+      confirmLabel: "Delete project",
+      cancelLabel: "Keep project",
+      tone: "danger",
+    });
+    if (confirmed) void run("deleted", () => api.deleteProject(project.id));
+  }
+
   const archived = project.status === "archived";
 
   return (
     <>
-      <div className="actions" role="group" aria-label={`Actions for ${project.title}`}>
-        <button type="button" className="btn" onClick={() => open("rename")}>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={`Actions for ${project.title}`}>
+        <button type="button" className="it-button it-button-secondary" onClick={openRename}>
           Rename
         </button>
         <button
           type="button"
-          className="btn"
-          aria-disabled={busy}
+          className="it-button it-button-secondary"
+          aria-disabled={busy !== null}
           onClick={() =>
             void run(archived ? "restored" : "archived", () =>
               api.updateProject(project.id, { status: archived ? "active" : "archived" }),
             )
           }
         >
-          {busy && !dialog ? "Saving…" : archived ? "Restore" : "Archive"}
+          {busy === "archived" || busy === "restored" ? "Saving…" : archived ? "Restore" : "Archive"}
         </button>
-        <button type="button" className="btn btn-danger" onClick={() => open("delete")}>
-          Delete
+        <button type="button" className="it-button it-button-ghost text-danger" aria-disabled={busy !== null} onClick={() => void remove()}>
+          {busy === "deleted" ? "Deleting…" : "Delete"}
         </button>
       </div>
 
-      {error && !dialog && <ErrorPanel title="The project was not changed" error={error} />}
+      {error && !renaming && <ErrorPanel title="The project was not changed" error={error} />}
 
-      {dialog === "rename" && (
-        <Dialog title="Rename project" busy={busy} onClose={() => setDialog(null)}>
-          <form onSubmit={rename} noValidate>
+      {renaming && (
+        <Dialog title="Rename project" busy={busy !== null} onClose={() => setRenaming(false)}>
+          <form onSubmit={rename} noValidate className="space-y-4">
             <Field label="Project title" error={titleError}>
               {(props) => (
                 <input {...props} data-initial-focus value={title} maxLength={300} onChange={(event) => setTitle(event.target.value)} />
               )}
             </Field>
             {error && <ErrorPanel title="The name was not saved" error={error} />}
-            <div className="actions">
-              <button type="submit" className="btn btn-primary" disabled={busy}>
+            <div className="flex flex-wrap gap-3">
+              <button type="submit" className="it-button it-button-primary" disabled={busy !== null}>
                 {busy ? "Saving…" : "Save name"}
               </button>
-              <button type="button" className="btn" disabled={busy} onClick={() => setDialog(null)}>
+              <button type="button" className="it-button it-button-neutral" disabled={busy !== null} onClick={() => setRenaming(false)}>
                 Cancel
               </button>
             </div>
           </form>
-        </Dialog>
-      )}
-
-      {dialog === "delete" && (
-        <Dialog title="Delete this project?" busy={busy} onClose={() => setDialog(null)}>
-          <p>
-            <strong className="break">{project.title}</strong> and its reports will be removed from your
-            projects. This app cannot undo a deletion. To only put it aside, archive it instead.
-          </p>
-          {error && <ErrorPanel title="The project was not deleted" error={error} />}
-          <div className="actions">
-            <button type="button" className="btn" data-initial-focus disabled={busy} onClick={() => setDialog(null)}>
-              Keep project
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger-solid"
-              disabled={busy}
-              onClick={() => void run("deleted", () => api.deleteProject(project.id))}
-            >
-              {busy ? "Deleting…" : "Delete project"}
-            </button>
-          </div>
         </Dialog>
       )}
     </>

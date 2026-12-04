@@ -18,7 +18,8 @@ over time — distinct from the evaluator rubric, which grades one session's out
 
 | Domain | Grade | Verification | Agent Legibility | Test Stability | Key Gaps | Last Updated |
 | --- | --- | --- | --- | --- | --- | --- |
-| api | B | 1/1 passing | n/a (no automated signal) | n/a (no automated signal) | - | 2026-12-04 |
+| api | B | 3/3 passing | n/a (no automated signal) | n/a (no automated signal) | - | 2026-12-04 |
+| api+web | B | 1/1 passing | n/a (no automated signal) | n/a (no automated signal) | - | 2026-12-04 |
 
 ## Architectural Layers
 
@@ -54,4 +55,10 @@ over time — distinct from the evaluator rubric, which grades one session's out
 
 - Changes: regenerated Product Domains and Architectural Layers from feature status, evaluator verdicts, and rule violations (`hx quality update`).
 - Domains promoted: api (D -> B)
+- Domains demoted: -
+
+### 2026-12-04
+
+- Changes: regenerated Product Domains and Architectural Layers from feature status, evaluator verdicts, and rule violations (`hx quality update`).
+- Domains promoted: -
 - Domains demoted: -

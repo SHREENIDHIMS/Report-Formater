@@ -54,4 +54,5 @@ jobs:
       - run: pnpm --filter @vtu-report-studio/web typecheck
       - run: pnpm --filter @vtu-report-studio/web lint
       - run: pnpm --filter @vtu-report-studio/web test
+      - run: pnpm --filter @vtu-report-studio/web contrast
       - run: pnpm --filter @vtu-report-studio/web build

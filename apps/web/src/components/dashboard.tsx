@@ -7,8 +7,9 @@ import { toApiError, type ApiError } from "@/lib/api/errors.ts";
 import type { Project, ProjectCreate, ProjectStatus } from "@/lib/api/types.ts";
 import { checkTitle, formatDateTime } from "@/lib/format.ts";
 import { useResource } from "@/lib/useResource.ts";
+import { useToast } from "./feedback/FeedbackProvider.tsx";
 import { ProjectActions } from "./project-actions.tsx";
-import { Announcer, ErrorPanel, Field, Loading } from "./ui.tsx";
+import { Badge, Empty, ErrorPanel, Field, Loading, PageHeader } from "./ui.tsx";
 
 const PAGE_SIZE = 20;
 const API_MAX_LIMIT = 100;
@@ -68,19 +69,21 @@ function CreateProjectForm({ onCreated }: { onCreated: (project: Project) => voi
   }
 
   return (
-    <form className="panel" onSubmit={submit} noValidate aria-labelledby="create-heading">
-      <h2 id="create-heading">Create a project</h2>
+    <form className="it-card space-y-4" onSubmit={submit} noValidate aria-labelledby="create-heading">
+      <h2 id="create-heading" className="it-section-title">
+        Create a project
+      </h2>
       <Field label="Project title" error={titleError}>
         {(props) => (
           <input {...props} value={title} required maxLength={300} autoComplete="off" onChange={(event) => setTitle(event.target.value)} />
         )}
       </Field>
       <details>
-        <summary>Optional course details</summary>
-        <p className="field-hint">Leave anything you are unsure of blank. Nothing is guessed for you.</p>
-        <div className="field-grid">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-accent">Optional course details</summary>
+        <p className="it-muted mb-3 text-sm">Leave anything you are unsure of blank. Nothing is guessed for you.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
           {OPTIONAL_FIELDS.map(({ name, label, max }) => (
-            <Field label={label} key={name}>
+            <Field label={`${label} (optional)`} key={name}>
               {(props) => (
                 <input {...props} value={extra[name] ?? ""} maxLength={max} autoComplete="off" onChange={(event) => setExtra({ ...extra, [name]: event.target.value })} />
               )}
@@ -89,19 +92,17 @@ function CreateProjectForm({ onCreated }: { onCreated: (project: Project) => voi
         </div>
       </details>
       {error && <ErrorPanel title="The project was not created" error={error} />}
-      <div className="actions">
-        <button type="submit" className="btn btn-primary" aria-disabled={busy}>
-          {busy ? "Creating…" : "Create project"}
-        </button>
-      </div>
+      <button type="submit" className="it-button it-button-primary" aria-disabled={busy}>
+        {busy ? "Creating…" : "Create project"}
+      </button>
     </form>
   );
 }
 
 export function Dashboard() {
+  const toast = useToast();
   const [status, setStatus] = useState<ProjectStatus>("active");
   const [wanted, setWanted] = useState(PAGE_SIZE);
-  const [message, setMessage] = useState("");
   const listHeading = useRef<HTMLHeadingElement>(null);
   const loader = useCallback((signal: AbortSignal) => fetchProjects(status, wanted, signal), [status, wanted]);
   const { data, error, pending, reload } = useResource(status, loader);
@@ -118,37 +119,36 @@ export function Dashboard() {
   function show(next: ProjectStatus) {
     setStatus(next);
     setWanted(PAGE_SIZE);
-    setMessage("");
   }
 
   return (
     <>
-      <div className="page-head">
-        <h1>Your projects</h1>
-        <p>Create a project, then add your Word report to it.</p>
-      </div>
+      <PageHeader kicker="Your workspace" title="Your projects">
+        <p className="it-muted">Create a project, then add your Word report to it.</p>
+      </PageHeader>
 
       <CreateProjectForm
         onCreated={(project) => {
-          setMessage(`Project “${project.title}” created.`);
+          toast.success(`Project “${project.title}” created.`);
           if (status === "active") reload();
-          else {
-            setStatus("active");
-            setWanted(PAGE_SIZE);
-          }
+          else show("active");
         }}
       />
 
-      <Announcer message={message} />
-
-      <section aria-labelledby="projects-heading">
-        <div className="section-bar">
-          <h2 id="projects-heading" ref={listHeading} tabIndex={-1}>
+      <section aria-labelledby="projects-heading" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="projects-heading" className="it-section-title" ref={listHeading} tabIndex={-1}>
             {status === "active" ? "Active projects" : "Archived projects"}
           </h2>
-          <div className="segmented" role="group" aria-label="Show projects">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Show projects">
             {(["active", "archived"] as const).map((value) => (
-              <button type="button" key={value} aria-pressed={status === value} onClick={() => show(value)}>
+              <button
+                type="button"
+                key={value}
+                className={`it-button ${status === value ? "it-button-primary" : "it-button-secondary"}`}
+                aria-pressed={status === value}
+                onClick={() => show(value)}
+              >
                 {value === "active" ? "Active" : "Archived"}
               </button>
             ))}
@@ -158,32 +158,39 @@ export function Dashboard() {
         {!data && pending && <Loading label="Loading your projects…" />}
         {error && (
           <ErrorPanel title="Your projects could not be loaded" error={error}>
-            <button type="button" className="btn" onClick={reload}>
+            <button type="button" className="it-button it-button-secondary" onClick={reload}>
               Try again
             </button>
           </ErrorPanel>
         )}
         {data && data.items.length === 0 && (
-          <p className="state state-empty">
+          <Empty>
             {status === "active"
               ? "You have no active projects. Create one above to get started."
               : "Nothing is archived."}
-          </p>
+          </Empty>
         )}
         {data && data.items.length > 0 && (
-          <ul className="card-list" aria-busy={pending}>
+          <ul className="grid gap-4" aria-busy={pending}>
             {data.items.map((project) => (
-              <li className="card" key={project.id}>
-                <h3>
-                  <Link href={`/projects/${project.id}`}>{project.title}</Link>
+              <li className="it-card min-w-0 space-y-3" key={project.id}>
+                <h3 className="break-words text-lg font-semibold">
+                  <Link className="inline-flex min-h-11 items-center text-accent underline" href={`/projects/${project.id}`}>
+                    {project.title}
+                  </Link>
                 </h3>
-                <p className="meta">
-                  {project.status === "archived" ? "Archived" : "Active"} · Updated {formatDateTime(project.updated_at)}
+                <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                  {project.status === "archived" ? (
+                    <Badge tone="neutral" glyph="○">Archived</Badge>
+                  ) : (
+                    <Badge tone="info" glyph="◐">Active</Badge>
+                  )}
+                  Updated {formatDateTime(project.updated_at)}
                 </p>
                 <ProjectActions
                   project={project}
                   onChanged={(change, title) => {
-                    setMessage(`Project “${title}” ${change}.`);
+                    toast.success(`Project “${title}” ${change}.`);
                     focusList.current = change !== "renamed";
                     reload();
                   }}
@@ -193,7 +200,7 @@ export function Dashboard() {
           </ul>
         )}
         {data?.hasMore && (
-          <button type="button" className="btn" aria-disabled={pending} onClick={() => !pending && setWanted(wanted + PAGE_SIZE)}>
+          <button type="button" className="it-button it-button-secondary" aria-disabled={pending} onClick={() => !pending && setWanted(wanted + PAGE_SIZE)}>
             {pending ? "Loading…" : "Show more projects"}
           </button>
         )}

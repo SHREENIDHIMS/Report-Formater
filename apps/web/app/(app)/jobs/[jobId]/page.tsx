@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { JobStatusPanel } from "@/components/job-status.tsx";
+import { Breadcrumbs, PageHeader } from "@/components/ui.tsx";
 import { isUuid } from "@/lib/format.ts";
 
 export const metadata: Metadata = { title: "Job status — VTU Report Studio" };
@@ -11,12 +11,8 @@ export default async function JobPage({ params }: { params: Promise<{ jobId: str
   if (!isUuid(jobId)) notFound();
   return (
     <>
-      <nav className="crumbs" aria-label="Breadcrumb">
-        <Link href="/dashboard">Projects</Link>
-      </nav>
-      <div className="page-head">
-        <h1>Job status</h1>
-      </div>
+      <Breadcrumbs items={[{ href: "/dashboard", label: "Projects" }]} />
+      <PageHeader kicker="Import" title="Job status" />
       <JobStatusPanel key={jobId} jobId={jobId} showReportLink />
     </>
   );

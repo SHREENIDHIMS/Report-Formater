@@ -13,6 +13,8 @@ A student-first web application for creating, importing, editing, checking and e
 
 ## Read these first
 
+Contributing? Start with [`docs/20-contributor-handoff.md`](docs/20-contributor-handoff.md): what works, what is left, and how to run it. UI work follows the [design system kit](design-system/tasktrack-design-system-kit/README.md).
+
 1. [`AGENTS.md`](AGENTS.md) — rules for any coding agent.
 2. [`docs/01-product-requirements-document.md`](docs/01-product-requirements-document.md) — authoritative MVP PRD.
 3. [`docs/04-architecture-and-tech-stack.md`](docs/04-architecture-and-tech-stack.md) — system design and stack decisions.
@@ -39,6 +41,7 @@ vtu-report-studio-starter/
 │   ├── web/                     # Next.js App Router starter
 │   └── api/                     # FastAPI starter + health test
 ├── packages/shared/             # reserved for shared API/schema contracts
+├── design-system/               # UI design kit the web app follows
 ├── templates/vtu/               # machine-readable, versioned template rules
 ├── docs/                        # PRD, UX, architecture, data/API/security, plans
 ├── scripts/                     # local helper scripts

@@ -168,15 +168,15 @@
           "kind": "cmd",
           "cmd": "node apps/web/node_modules/typescript/bin/tsc --noEmit -p apps/web",
           "exitCode": 0,
-          "testedAt": "2026-12-04T11:31:04.556Z",
-          "commit": "65b2ed3"
+          "commit": "65b2ed3",
+          "testedAt": "2026-12-04T11:31:04.556Z"
         },
         {
           "kind": "cmd",
           "cmd": "node scripts/test-api-docker.mjs",
           "exitCode": 0,
-          "testedAt": "2026-12-04T11:31:42.381Z",
-          "commit": "65b2ed3"
+          "commit": "65b2ed3",
+          "testedAt": "2026-12-04T11:31:42.381Z"
         }
       ],
       "notes": "",
@@ -184,6 +184,66 @@
         "PROJ-001"
       ],
       "contractHash": "dcbf1ad3427475b2"
+    },
+    {
+      "id": "WEB-DS-001",
+      "priority": 5,
+      "area": "web",
+      "title": "Apply the TaskTrack design system to the web app",
+      "user_visible_behavior": "All web screens use the design system tokens, shell, fields, badges, confirm card and toasts in light and dark, with unchanged behaviour.",
+      "scope": [
+        "apps/web/**",
+        "design-system/**",
+        "docs/**",
+        "README.md",
+        "AGENTS.md",
+        ".github/workflows/ci.yml",
+        "feature_list.json"
+      ],
+      "verification": [
+        {
+          "level": "static",
+          "cmd": "node apps/web/node_modules/typescript/bin/tsc --noEmit -p apps/web"
+        },
+        {
+          "level": "integration",
+          "cmd": "cd apps/web && node node_modules/eslint/bin/eslint.js . && node --test \"tests/**/*.test.ts\" && node ../../design-system/tasktrack-design-system-kit/tokens/check-contrast.mjs app/globals.css"
+        }
+      ],
+      "status": "in_progress",
+      "evidence": [
+        {
+          "kind": "cmd",
+          "cmd": "node apps/web/node_modules/typescript/bin/tsc --noEmit -p apps/web",
+          "exitCode": 0,
+          "commit": "1340818",
+          "testedAt": "2026-12-04T13:07:21.372Z"
+        },
+        {
+          "kind": "cmd",
+          "cmd": "cd apps/web && node node_modules/eslint/bin/eslint.js . && node --test \"tests/**/*.test.ts\" && node ../../design-system/tasktrack-design-system-kit/tokens/check-contrast.mjs app/globals.css",
+          "exitCode": 0,
+          "commit": "1340818",
+          "testedAt": "2026-12-04T13:07:25.272Z"
+        },
+        {
+          "kind": "cmd",
+          "cmd": "node apps/web/node_modules/typescript/bin/tsc --noEmit -p apps/web",
+          "exitCode": 0,
+          "testedAt": "2026-12-04T13:07:38.098Z",
+          "commit": "1340818"
+        },
+        {
+          "kind": "cmd",
+          "cmd": "cd apps/web && node node_modules/eslint/bin/eslint.js . && node --test \"tests/**/*.test.ts\" && node ../../design-system/tasktrack-design-system-kit/tokens/check-contrast.mjs app/globals.css",
+          "exitCode": 0,
+          "testedAt": "2026-12-04T13:07:41.882Z",
+          "commit": "1340818"
+        }
+      ],
+      "notes": "",
+      "dependsOn": [],
+      "contractHash": "8af6a7e0f5b05dae"
     }
   ]
 }

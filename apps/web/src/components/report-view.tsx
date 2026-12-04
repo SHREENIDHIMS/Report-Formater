@@ -7,7 +7,7 @@ import { formatDateTime, MODE_LABELS } from "@/lib/format.ts";
 import { formatBytes } from "@/lib/upload/file.ts";
 import { useResource } from "@/lib/useResource.ts";
 import { JobStatusPanel } from "./job-status.tsx";
-import { ErrorPanel, Loading } from "./ui.tsx";
+import { Badge, Breadcrumbs, Empty, ErrorPanel, Loading, PageHeader } from "./ui.tsx";
 
 export function ReportView({ documentId, jobId }: { documentId: string; jobId: string | null }) {
   const loader = useCallback(
@@ -23,35 +23,28 @@ export function ReportView({ documentId, jobId }: { documentId: string; jobId: s
   );
   const { data, error, pending, reload } = useResource(documentId, loader);
   const shownJobId = jobId ?? data?.latestJobId ?? null;
+  const crumbs = [{ href: "/dashboard", label: "Projects" }];
+  if (data) crumbs.push({ href: `/projects/${data.report.project_id}`, label: "This project" });
 
   return (
     <>
-      <nav className="crumbs" aria-label="Breadcrumb">
-        <Link href="/dashboard">Projects</Link>
-        {data && (
-          <>
-            <span aria-hidden="true">/</span>
-            <Link href={`/projects/${data.report.project_id}`}>This project</Link>
-          </>
-        )}
-      </nav>
+      <Breadcrumbs items={crumbs} />
 
-      <div className="page-head">
-        <h1 className="break">{data ? data.report.title : "Report"}</h1>
+      <PageHeader kicker="Report" title={data ? data.report.title : "Report"}>
         {data && (
-          <p className="meta">
+          <p className="it-muted text-sm">
             {MODE_LABELS[data.report.mode]} mode · Updated {formatDateTime(data.report.updated_at)}
           </p>
         )}
-      </div>
+      </PageHeader>
 
       {!data && pending && <Loading label="Loading this report…" />}
       {error && (
         <ErrorPanel title="This report could not be loaded" error={error}>
-          <button type="button" className="btn" onClick={reload}>
+          <button type="button" className="it-button it-button-secondary" onClick={reload}>
             Try again
           </button>
-          <Link className="btn" href="/dashboard">
+          <Link className="it-button it-button-ghost" href="/dashboard">
             Back to projects
           </Link>
         </ErrorPanel>
@@ -61,41 +54,41 @@ export function ReportView({ documentId, jobId }: { documentId: string; jobId: s
         <>
           {shownJobId && <JobStatusPanel jobId={shownJobId} />}
 
-          <section aria-labelledby="versions-heading">
-            <div className="section-bar">
-              <h2 id="versions-heading">Versions</h2>
-              <button type="button" className="btn" aria-disabled={pending} onClick={() => !pending && reload()}>
+          <section aria-labelledby="versions-heading" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="versions-heading" className="it-section-title">Versions</h2>
+              <button type="button" className="it-button it-button-secondary" aria-disabled={pending} onClick={() => !pending && reload()}>
                 {pending ? "Refreshing…" : "Refresh"}
               </button>
             </div>
             {data.versions.length === 0 ? (
-              <p className="state state-empty">No file has been saved to this report yet.</p>
+              <Empty>No file has been saved to this report yet.</Empty>
             ) : (
-              <ol className="card-list">
+              <ol className="grid gap-4">
                 {data.versions.map((version) => (
-                  <li className="card" key={version.id}>
-                    <h3>
+                  <li className="it-card min-w-0 space-y-3" key={version.id}>
+                    <h3 className="flex flex-wrap items-center gap-2 font-semibold">
                       Version {version.version_number}
-                      {version.id === data.report.head_version_id && <span className="badge">Current</span>}
+                      {version.id === data.report.head_version_id && <Badge tone="ok" glyph="✓">Current</Badge>}
                     </h3>
-                    <p className="meta">Saved {formatDateTime(version.created_at)}</p>
-                    <dl className="facts">
+                    <p className="text-xs text-muted">Saved {formatDateTime(version.created_at)}</p>
+                    <dl className="flex flex-wrap gap-x-8 gap-y-3">
                       <div>
-                        <dt>Source</dt>
+                        <dt className="text-xs text-muted">Source</dt>
                         <dd>{version.source_kind}</dd>
                       </div>
                       <div>
-                        <dt>Size</dt>
-                        <dd>{formatBytes(version.size_bytes)}</dd>
+                        <dt className="text-xs text-muted">Size</dt>
+                        <dd className="tabular-nums">{formatBytes(version.size_bytes)}</dd>
                       </div>
                       <div>
-                        <dt>Pages</dt>
+                        <dt className="text-xs text-muted">Pages</dt>
                         <dd>{version.page_count ?? "Not counted yet"}</dd>
                       </div>
                     </dl>
                     <details>
-                      <summary>File fingerprint (SHA-256)</summary>
-                      <p className="mono">{version.sha256}</p>
+                      <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-accent">File fingerprint (SHA-256)</summary>
+                      <p className="break-all font-mono text-xs">{version.sha256}</p>
                     </details>
                   </li>
                 ))}
@@ -103,7 +96,7 @@ export function ReportView({ documentId, jobId }: { documentId: string; jobId: s
             )}
           </section>
 
-          <p className="state state-info">
+          <p className="it-card-soft text-sm text-muted">
             Not available yet: import results, templates, formatting preview, editing, validation findings,
             export and payment.
           </p>

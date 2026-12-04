@@ -18,7 +18,7 @@ import {
 } from "@/lib/upload/flow.ts";
 import { useResource } from "@/lib/useResource.ts";
 import { JobStatusPanel } from "./job-status.tsx";
-import { ErrorPanel, Field, Loading } from "./ui.tsx";
+import { Badge, Breadcrumbs, ErrorPanel, Field, Loading, PageHeader, Warning } from "./ui.tsx";
 
 type Step = "hash" | UploadStep;
 
@@ -43,22 +43,29 @@ const MODES = [
 
 const defaultTitle = (fileName: string) => fileName.replace(/\.docx$/i, "").trim().slice(0, 300);
 
+const STEP_BADGE: Record<string, { tone: "ok" | "info" | "danger" | "neutral"; glyph: string }> = {
+  Done: { tone: "ok", glyph: "✓" },
+  "In progress": { tone: "info", glyph: "◐" },
+  Stopped: { tone: "danger", glyph: "!" },
+  Waiting: { tone: "neutral", glyph: "○" },
+};
+
 function StepList({ phase, fraction }: { phase: Phase; fraction: number }) {
   if (phase.name !== "working" && phase.name !== "failed") return null;
   const current = STEPS.findIndex((step) => step.id === phase.step);
   return (
-    <ol className="steps" aria-label="Upload progress">
+    <ol className="it-card divide-y divide-border !py-2" aria-label="Upload progress">
       {STEPS.map((step, index) => {
         let state = "Waiting";
         if (index < current) state = "Done";
         if (index === current) state = phase.name === "failed" ? "Stopped" : "In progress";
         return (
-          <li key={step.id} data-state={state} aria-current={index === current ? "step" : undefined}>
+          <li key={step.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm" aria-current={index === current ? "step" : undefined}>
             <span>{step.label}</span>
-            <span className="step-state">{state}</span>
+            <Badge tone={STEP_BADGE[state].tone} glyph={STEP_BADGE[state].glyph}>{state}</Badge>
             {step.id === "put" && index === current && phase.name === "working" && (
-              <span className="step-progress">
-                <progress max={1} value={fraction} aria-label="File sent" /> {Math.round(fraction * 100)}%
+              <span className="flex basis-full items-center gap-3 tabular-nums">
+                <progress className="flex-1 accent-primary" max={1} value={fraction} aria-label="File sent" /> {Math.round(fraction * 100)}%
               </span>
             )}
           </li>
@@ -229,47 +236,51 @@ function UploadForm({ projectId }: { projectId: string }) {
 
       {phase.name === "done" && (
         <>
-          <div className="state state-success" ref={outcome} tabIndex={-1}>
-            <h2>Report uploaded</h2>
+          <div className="it-card space-y-3" ref={outcome} tabIndex={-1}>
+            <Badge tone="ok" glyph="✓">Saved</Badge>
+            <h2 className="it-section-title">Report uploaded</h2>
             <p>
-              <strong className="break">{title.trim()}</strong> was saved as version 1. No formatting has been
+              <strong className="break-words">{title.trim()}</strong> was saved as version 1. No formatting has been
               applied to it.
             </p>
-            <div className="actions">
-              <Link className="btn btn-primary" href={`/documents/${phase.result.document_id}?job=${phase.result.job_id}`}>
+            <div className="flex flex-wrap gap-3">
+              <Link className="it-button it-button-primary" href={`/documents/${phase.result.document_id}?job=${phase.result.job_id}`}>
                 View report
               </Link>
-              <button type="button" className="btn" onClick={reset}>
+              <button type="button" className="it-button it-button-secondary" onClick={reset}>
                 Upload another report
               </button>
             </div>
           </div>
           {phase.result.warnings.length > 0 && (
-            <div className="state state-warning" role="alert">
-              <p className="state-title">Warnings about this file</p>
-              <ul>
+            <Warning title="Warnings about this file" alert>
+              <ul className="list-disc pl-5">
                 {phase.result.warnings.map((code) => (
                   <li key={code}>{describeWarning(code)}</li>
                 ))}
               </ul>
-            </div>
+            </Warning>
           )}
           <JobStatusPanel jobId={phase.result.job_id} />
         </>
       )}
 
       {/* Hidden rather than removed when done, so the file input keeps its ref. */}
-      <form onSubmit={submit} noValidate hidden={phase.name === "done"}>
-        <fieldset disabled={working}>
-          <legend>1. Choose how you want to work</legend>
-          <p className="field-hint">
+      <form className="space-y-8" onSubmit={submit} noValidate hidden={phase.name === "done"}>
+        <fieldset className="min-w-0 space-y-3" disabled={working}>
+          <legend className="it-section-title mb-3">1. Choose how you want to work</legend>
+          <p className="it-muted text-sm">
             For now, Automatic and Hybrid both check and save your file. Formatting and editing are not
             available yet.
           </p>
-          <div className="mode-options">
+          <div className="grid gap-4 md:grid-cols-3">
             {MODES.map((option) => (
-              <label className="mode-option" key={option.id} data-disabled={!option.available}>
+              <label
+                className="flex cursor-pointer flex-col items-start gap-2 rounded-card border border-border bg-surface p-4 text-sm has-[:checked]:border-accent has-[:checked]:bg-tint has-[:checked]:text-on-tint has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-surface-2"
+                key={option.id}
+              >
                 <input
+                  className="size-5 accent-primary"
                   type="radio"
                   name="mode"
                   value={option.id}
@@ -279,23 +290,23 @@ function UploadForm({ projectId }: { projectId: string }) {
                     if (option.id !== "manual") setMode(option.id);
                   }}
                 />
-                <span className="mode-option-title">{MODE_LABELS[option.id]}</span>
+                <span className="text-lg font-semibold">{MODE_LABELS[option.id]}</span>
                 <span>{option.description}</span>
-                {!option.available && <span className="badge">Not yet available</span>}
+                {!option.available && <Badge tone="warn" glyph="○">Not yet available</Badge>}
               </label>
             ))}
           </div>
         </fieldset>
 
-        <fieldset disabled={working}>
-          <legend>2. Add your Word report</legend>
-          <p className="field-hint" id="file-rules">
+        <fieldset className="min-w-0 space-y-3" disabled={working}>
+          <legend className="it-section-title mb-3">2. Add your Word report</legend>
+          <p className="it-muted text-sm" id="file-rules">
             One .docx file, up to {formatBytes(MAX_UPLOAD_BYTES)}. Files with macros or embedded objects are
             not accepted. The file is sent to the server and safety-checked before it is saved. Keep your own
             copy.
           </p>
           <div
-            className="dropzone"
+            className="space-y-3 rounded-card border-2 border-dashed border-input-border bg-surface p-5 text-center data-[dragging=true]:border-solid data-[dragging=true]:border-accent data-[dragging=true]:bg-tint data-[dragging=true]:text-on-tint"
             data-dragging={dragging}
             onDragOver={(event) => {
               event.preventDefault();
@@ -306,22 +317,23 @@ function UploadForm({ projectId }: { projectId: string }) {
             }}
             onDrop={drop}
           >
-            <label htmlFor="report-file">Drag a .docx file here, or browse for it</label>
+            <label className="block text-sm font-semibold" htmlFor="report-file">Drag a .docx file here, or browse for it</label>
             <input
               ref={input}
               id="report-file"
+              className="mx-auto block min-h-11 w-full max-w-sm text-sm file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-full file:border-0 file:bg-secondary file:px-4 file:font-semibold file:text-secondary-contrast"
               type="file"
               accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               aria-describedby={fileError ? "file-rules file-error" : "file-rules"}
               aria-invalid={fileError ? true : undefined}
               onChange={(event) => choose(event.target.files)}
             />
-            <p className="break" role="status">
+            <p className="break-all text-sm" role="status">
               {file ? `Selected: ${file.name} (${formatBytes(file.size)})` : ""}
             </p>
           </div>
           {fileError && (
-            <p className="field-error" id="file-error" role="alert">
+            <p className="text-sm font-semibold text-danger" id="file-error" role="alert">
               {fileError}
             </p>
           )}
@@ -342,16 +354,16 @@ function UploadForm({ projectId }: { projectId: string }) {
               hints={explainError(phase.error)}
             >
               {recovery === "replace" ? (
-                <button key="replace" type="button" className="btn btn-primary" onClick={chooseAnother}>
+                <button key="replace" type="button" className="it-button it-button-primary" onClick={chooseAnother}>
                   Choose another file
                 </button>
               ) : (
-                <button key="again" type="submit" className="btn btn-primary">
+                <button key="again" type="submit" className="it-button it-button-primary">
                   {recovery === "restart" ? "Start again" : "Retry"}
                 </button>
               )}
               {phase.error.code === "PROJECT_ARCHIVED" && (
-                <Link className="btn" href={`/projects/${projectId}`}>
+                <Link className="it-button it-button-ghost" href={`/projects/${projectId}`}>
                   Go to project
                 </Link>
               )}
@@ -359,14 +371,14 @@ function UploadForm({ projectId }: { projectId: string }) {
           </div>
         )}
 
-        <div className="actions">
+        <div className="flex flex-wrap gap-3">
           {phase.name !== "failed" && (
-            <button key="submit" type="submit" className="btn btn-primary" aria-disabled={working}>
+            <button key="submit" type="submit" className="it-button it-button-primary" aria-disabled={working}>
               {working ? "Uploading…" : "Upload report"}
             </button>
           )}
           {working && (
-            <button key="cancel" type="button" className="btn" onClick={() => controller.current?.abort()}>
+            <button key="cancel" type="button" className="it-button it-button-secondary" onClick={() => controller.current?.abort()}>
               Cancel upload
             </button>
           )}
@@ -382,33 +394,31 @@ export function NewReport({ projectId }: { projectId: string }) {
 
   return (
     <>
-      <nav className="crumbs" aria-label="Breadcrumb">
-        <Link href="/dashboard">Projects</Link>
-        <span aria-hidden="true">/</span>
-        <Link href={`/projects/${projectId}`}>This project</Link>
-      </nav>
-      <div className="page-head">
-        <h1>New report</h1>
-        {project && <p className="break">In project: {project.title}</p>}
-      </div>
+      <Breadcrumbs
+        items={[
+          { href: "/dashboard", label: "Projects" },
+          { href: `/projects/${projectId}`, label: "This project" },
+        ]}
+      />
+      <PageHeader kicker="Upload" title="New report">
+        {project && <p className="it-muted break-words">In project: {project.title}</p>}
+      </PageHeader>
 
       {!project && pending && <Loading label="Loading the project…" />}
       {error && (
         <ErrorPanel title="The project could not be loaded" error={error}>
-          <button type="button" className="btn" onClick={reload}>
+          <button type="button" className="it-button it-button-secondary" onClick={reload}>
             Try again
           </button>
         </ErrorPanel>
       )}
       {project?.status === "archived" && (
-        <div className="state state-warning">
+        <Warning title="Archived">
           <p>This project is archived. Restore it before adding a report.</p>
-          <div className="actions">
-            <Link className="btn" href={`/projects/${projectId}`}>
-              Go to project
-            </Link>
-          </div>
-        </div>
+          <Link className="it-button it-button-secondary" href={`/projects/${projectId}`}>
+            Go to project
+          </Link>
+        </Warning>
       )}
       {project?.status === "active" && <UploadForm projectId={projectId} />}
     </>

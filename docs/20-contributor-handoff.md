@@ -1,0 +1,100 @@
+# Contributor handoff — current state and what is left
+
+Last updated: 2026-12-04. Ticket definitions and acceptance criteria are in
+[13-roadmap-and-backlog.md](13-roadmap-and-backlog.md). Read [`AGENTS.md`](../AGENTS.md) first.
+
+## 1. What works today
+
+A student can create a project, upload a `.docx`, and see the saved original (version 1) and a
+**queued** import job. Nothing analyses, formats, validates or exports it yet.
+
+| Ticket | State |
+|---|---|
+| DOC-001 DOCX import spike | Done (parser and package validation in `apps/api/app/document_engine/importing`) |
+| DOC-002 DOCX to PDF render spike | Done as a spike (`apps/api/app/rendering`, `apps/api/worker/rendering`) |
+| VAL-001 Rule validator v1 | Done as a library; no API or UI uses it yet |
+| DB-001 Core schema and migrations | Done |
+| AUTH-001 Authentication adapter | **Backend only**: token verification. No sign-in UI, not tried against a real provider |
+| PROJ-001 Project workspace | Done |
+| UPLOAD-001 Safe upload service | Done, with the gaps in section 3 |
+| WEB-DS-001 Design system in the web app | Built and its checks pass. `feature_list.json` still says `in_progress`: `hx verify` blocks on local untracked files outside its scope |
+
+## 2. What is left to build
+
+Suggested order. Each item depends on the ones before it unless noted.
+
+| # | Ticket | What is missing |
+|---|---|---|
+| 1 | DOC-003 Inventory worker | A worker that takes queued import jobs, parses the package, stores the feature inventory, warnings and support profile. Needs Redis + Celery (or an ADR for a replacement) |
+| 2 | WEB-004 Import review UI | Show progress, inventory and warnings from DOC-003 |
+| 3 | TPL-001 Template registry | Database tables exist; no loader, endpoints or UI for template list/detail/rules/status |
+| 4 | WEB-003 Mode and template picker | Applicability confirmation by the student |
+| 5 | DOC-004 Document IR v1 | Stable schema for imported and manually authored content |
+| 6 | FMT-001 Formatting plan | Deterministic dry run of template rules |
+| 7 | FMT-002 DOCX transformation | New immutable version, change report, restore |
+| 8 | RENDER-001 Render and page inspection | Turn the DOC-002 spike into an isolated job with page checks and thumbnails |
+| 9 | WEB-005 / WEB-006 | Before/after preview; validation findings and navigation (expose VAL-001 through the API) |
+| 10 | EDIT-001 / EDIT-002 | Structured manual editor and hybrid editing. Manual mode is disabled in the UI today |
+| 11 | EXP-001 Export bundle | Final DOCX + PDF + manifest |
+| 12 | PAY-001 to PAY-003 | Price catalogue, sandbox checkout, webhooks, server-side export entitlement |
+| 13 | OPS-001, LEGAL-001, PILOT-001 | Deployment, observability, policies, student pilot |
+
+Independent work that can start now: **WEB-001** (pricing placeholder, FAQ, login page — the sign-in
+pattern is in the design kit), **WEB-002** (recent reports and job status on the dashboard; needs a
+cross-project endpoint), and the sign-in half of **AUTH-001** (needs a Clerk account or another
+provider; tokens must carry an `email` claim).
+
+**DISC-001 is still open and blocks any "verified" template:** confirm the VTU scheme, student batch,
+branches and the official guideline or college circular, with source links and the date checked.
+`templates/vtu/be-btech-project-report/rules.yaml` stays `research-draft` until then. UX-001
+(moderated student test) is also not done.
+
+## 3. Must fix before real students use uploads
+
+- No real malware scanner. Uploads are refused outside development until one is configured.
+- Upload safety checks run in an API-process thread, not an isolated worker.
+- No rate limits or storage quotas; abandoned uploads and deleted data are not purged.
+- No audit events. Storage is local disk only (no private S3-compatible adapter).
+- A database connection is held during file transfer.
+- `mypy` ignores errors in `app.document_engine.*` and `app.rendering.*`.
+- Not tested: screen reader pass, full keyboard pass, real file chooser and drag-and-drop, cancelling
+  an upload in the browser, files near the 50 MB limit.
+
+## 4. Front-end rules: use the design system
+
+All UI follows the kit in [`design-system/tasktrack-design-system-kit/`](../design-system/tasktrack-design-system-kit/README.md).
+Read `skill/design-system-kit/SKILL.md`, then `DESIGN-SYSTEM.md`.
+
+- `apps/web/app/globals.css` is a copy of the kit's `tokens/globals.css`. Use role utilities and
+  `it-*` classes; no hex colours in components.
+- Shared pieces: `src/components/ui.tsx` (page header, badge, field, empty, warning, error, dialog),
+  `src/components/shell/` (navigation, theme toggle, icons), `src/components/feedback/`
+  (`useConfirm`, `useToast`; never `window.confirm`).
+- Add a new section to the `ITEMS` list in `src/components/shell/navigation.tsx` only when its screen
+  exists, and update that file's active-item rule.
+- Derived for this product: name "Report Studio", logo letters "RS", storage keys
+  `reportstudio-theme` / `reportstudio-rail`, and no account menu until sign-in exists.
+- Check contrast with `pnpm --filter @vtu-report-studio/web contrast` (also run in CI).
+
+## 5. Run it locally
+
+```bash
+cp .env.example .env
+docker compose up -d postgres
+cd apps/api && uv sync --all-groups && uv run alembic upgrade head
+uv run uvicorn app.main:app --reload --port 8000
+# second terminal, from the repository root
+pnpm install && pnpm --filter @vtu-report-studio/web dev
+```
+
+`.env.example` runs in development mode with authentication disabled, so there is no login. If port
+8000 is taken, use another port and set `NEXT_PUBLIC_API_BASE_URL` to match.
+
+API checks in Linux containers (useful where the host blocks the virtualenv):
+
+```bash
+node scripts/test-api-docker.mjs
+```
+
+The web/API contract is [19-web-api-contract.md](19-web-api-contract.md); change it together with
+the code.
