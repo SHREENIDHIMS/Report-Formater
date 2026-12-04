@@ -61,6 +61,7 @@ async def initiate_upload(
         mode=body.mode,
         size_bytes=body.size_bytes,
         sha256=body.sha256,
+        template_version_id=body.template_version_id,
     )
     return UploadSession.model_validate(
         {
@@ -124,6 +125,7 @@ def _detail(upload: Upload) -> UploadDetail:
             "job_id": upload.job_id,
             "error_code": upload.error_code,
             "warnings": upload.warnings_json,
+            "template_version_id": upload.template_version_id,
         }
     )
 

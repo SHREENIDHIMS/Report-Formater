@@ -5,7 +5,7 @@ import type { CompletedUpload, InitiatedUpload, Upload, UploadInitiate } from ".
 import { apiUrl } from "../src/lib/api/url.ts";
 import { checkTitle } from "../src/lib/format.ts";
 import { checkFile, MAX_UPLOAD_BYTES, sha256Hex } from "../src/lib/upload/file.ts";
-import { attemptFor, recoveryFor, runUpload, type UploadApi, type UploadAttempt } from "../src/lib/upload/flow.ts";
+import { attemptFor, explainError, recoveryFor, runUpload, type UploadApi, type UploadAttempt } from "../src/lib/upload/flow.ts";
 
 const body: UploadInitiate = {
   project_id: "p",
@@ -45,6 +45,7 @@ const stored = (status: Upload["status"], extra: Partial<Upload> = {}): Upload =
   job_id: null,
   error_code: null,
   warnings: [],
+  template_version_id: null,
   ...extra,
 });
 
@@ -149,19 +150,41 @@ test("a rejected upload reports its stored reason", async () => {
 test("keys are kept for an identical request and replaced for a changed one", () => {
   const first = attemptFor(null, body, keys());
   assert.equal(attemptFor(first, { ...body }), first);
-  for (const change of [{ mode: "hybrid" as const }, { title: "Other" }, { sha256: "def" }]) {
+  for (const change of [
+    { mode: "hybrid" as const },
+    { title: "Other" },
+    { sha256: "def" },
+    { template_version_id: "t1" },
+  ]) {
     assert.notEqual(attemptFor(first, { ...body, ...change }, () => "new"), first);
   }
+});
+
+test("a changed template after a failure gets fresh idempotency keys", () => {
+  const first = attemptFor(null, { ...body, template_version_id: "t1" }, keys());
+  assert.equal(attemptFor(first, { ...body, template_version_id: "t1" }), first);
+  const changed = attemptFor(first, { ...body, template_version_id: "t2" }, () => "new");
+  assert.notEqual(changed, first);
+  assert.equal(changed.initiateKey, "new");
 });
 
 test("each error code leads to the right way out", () => {
   for (const code of ["DOCX_REJECTED", "MALWARE_DETECTED", "UPLOAD_TOO_LARGE"]) {
     assert.equal(recoveryFor(code), "replace");
   }
-  for (const code of ["UPLOAD_EXPIRED", "IDEMPOTENCY_CONFLICT"]) assert.equal(recoveryFor(code), "restart");
+  for (const code of ["UPLOAD_EXPIRED", "IDEMPOTENCY_CONFLICT", "TEMPLATE_UNAVAILABLE", "TEMPLATE_NOT_APPLICABLE"]) {
+    assert.equal(recoveryFor(code), "restart");
+  }
   for (const code of ["NETWORK_ERROR", "SCAN_UNAVAILABLE", "PROJECT_ARCHIVED", "UPLOAD_CHECKSUM_MISMATCH"]) {
     assert.equal(recoveryFor(code), "retry");
   }
+});
+
+test("template refusals tell the student to choose another template", () => {
+  const unavailable = explainError(fail("TEMPLATE_UNAVAILABLE", 422));
+  const notApplicable = explainError(fail("TEMPLATE_NOT_APPLICABLE", 422));
+  assert.match(unavailable.join(" "), /Choose another template/);
+  assert.match(notApplicable.join(" "), /does not apply/);
 });
 
 test("file checks cover extension, emptiness, size and name length", () => {

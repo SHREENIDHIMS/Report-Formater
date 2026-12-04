@@ -62,4 +62,8 @@ class Upload(UUIDPrimaryKey, Timestamps, Base):
     job_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("processing_jobs.id", ondelete="RESTRICT")
     )
+    # The template the student chose before uploading; pinned onto version 1.
+    template_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("template_versions.id", ondelete="RESTRICT")
+    )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

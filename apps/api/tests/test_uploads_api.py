@@ -1,26 +1,31 @@
 import hashlib
 import io
+import shutil
 import uuid
 import zipfile
 from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from api_support import bearer
 from httpx import AsyncClient, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.uploads import get_scanner, get_storage
 from app.core.config import Settings, get_settings
+from app.document_engine.templates import load_template_package
 from app.integrations.scanner import UnconfiguredScanner
 from app.integrations.storage import LocalStorage
 from app.main import app
-from app.models import DocumentVersion
+from app.models import DocumentVersion, TemplateVersion
+from app.services.template_registry import sync_template_package
 
 ASHA = bearer("asha")
 RAVI = bearer("ravi")
 API = "/api/v1"
 REAL_DOCX = (Path(__file__).parent / "rendering_fixtures" / "simple_report.docx").read_bytes()
+VTU_PACKAGE = Path(__file__).resolve().parents[3] / "templates" / "vtu" / "be-btech-project-report"
 
 
 @pytest.fixture
@@ -238,3 +243,104 @@ async def test_other_student_cannot_touch_an_upload(
     for method, target in (("GET", url), ("PUT", f"{url}/content"), ("POST", f"{url}/complete")):
         anonymous = await client.request(method, target, headers={"Idempotency-Key": "x"})
         assert anonymous.status_code == 401
+
+
+@pytest.fixture
+async def vtu_template(session: AsyncSession) -> TemplateVersion:
+    """Load the real VTU package so upload tests pin a genuine version."""
+
+    outcome = await sync_template_package(session, load_template_package(VTU_PACKAGE))
+    version = await session.get(TemplateVersion, outcome.template_version_id)
+    assert version is not None
+    return version
+
+
+async def test_upload_pins_the_chosen_template_to_the_first_version(
+    client: AsyncClient, session: AsyncSession, storage: LocalStorage, vtu_template: TemplateVersion
+) -> None:
+    project = await new_project(client)
+    body = declaration(project, REAL_DOCX, template_version_id=str(vtu_template.id))
+
+    started = await initiate(client, body)
+    assert started.status_code == 201, started.text
+    upload_id = started.json()["upload_id"]
+
+    pending = await client.get(f"{API}/uploads/{upload_id}", headers=ASHA)
+    assert pending.json()["template_version_id"] == str(vtu_template.id)
+
+    assert (await send(client, upload_id, REAL_DOCX)).status_code == 204
+    done = await finish(client, upload_id)
+    assert done.status_code == 200, done.text
+    result = done.json()
+
+    version = await session.get(DocumentVersion, uuid.UUID(result["version_id"]))
+    assert version is not None
+    assert version.template_version_id == vtu_template.id
+    assert version.version_number == 1
+
+
+async def test_upload_without_a_template_still_works(
+    client: AsyncClient, storage: LocalStorage
+) -> None:
+    upload_id = await uploaded(client, REAL_DOCX)
+    assert (await finish(client, upload_id)).status_code == 200
+    detail = await client.get(f"{API}/uploads/{upload_id}", headers=ASHA)
+    assert detail.json()["template_version_id"] is None
+
+
+async def test_unknown_template_is_refused(client: AsyncClient, storage: LocalStorage) -> None:
+    body = declaration(await new_project(client), REAL_DOCX, template_version_id=str(uuid.uuid4()))
+    assert code(await initiate(client, body)) == (422, "TEMPLATE_UNAVAILABLE")
+
+
+async def test_deprecated_template_is_refused(
+    client: AsyncClient, session: AsyncSession, storage: LocalStorage, vtu_template: TemplateVersion
+) -> None:
+    vtu_template.status = "deprecated"
+    await session.flush()
+
+    body = declaration(
+        await new_project(client), REAL_DOCX, template_version_id=str(vtu_template.id)
+    )
+    assert code(await initiate(client, body)) == (422, "TEMPLATE_UNAVAILABLE")
+
+
+async def test_template_outside_the_project_course_is_refused(
+    client: AsyncClient, storage: LocalStorage, vtu_template: TemplateVersion
+) -> None:
+    project = (
+        await client.post(
+            f"{API}/projects", json={"title": "mba", "course_code": "MBA"}, headers=ASHA
+        )
+    ).json()["id"]
+    body = declaration(project, REAL_DOCX, template_version_id=str(vtu_template.id))
+    assert code(await initiate(client, body)) == (422, "TEMPLATE_NOT_APPLICABLE")
+
+
+async def test_template_course_match_is_case_insensitive(
+    client: AsyncClient, storage: LocalStorage, vtu_template: TemplateVersion
+) -> None:
+    project = (
+        await client.post(
+            f"{API}/projects", json={"title": "btech", "course_code": "btech"}, headers=ASHA
+        )
+    ).json()["id"]
+    body = declaration(project, REAL_DOCX, template_version_id=str(vtu_template.id))
+    assert (await initiate(client, body)).status_code == 201
+
+
+async def test_template_for_another_university_is_refused(
+    client: AsyncClient, session: AsyncSession, storage: LocalStorage, tmp_path: Path
+) -> None:
+    package = tmp_path / "package"
+    shutil.copytree(VTU_PACKAGE, package)
+    manifest_path = package / "manifest.yaml"
+    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+    manifest["university"]["code"] = "OTHER"
+    manifest_path.write_text(yaml.safe_dump(manifest), encoding="utf-8")
+
+    outcome = await sync_template_package(session, load_template_package(package))
+    body = declaration(
+        await new_project(client), REAL_DOCX, template_version_id=str(outcome.template_version_id)
+    )
+    assert code(await initiate(client, body)) == (422, "TEMPLATE_NOT_APPLICABLE")

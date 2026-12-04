@@ -58,18 +58,27 @@ a status, a verification claim or a rule package from the client.
 Three steps. Each upload creates a new report (`Document`) with version 1.
 
 1. `POST /uploads/initiate` with header `Idempotency-Key` (1–128 characters, new per file chosen)
-   `{project_id, file_name, size_bytes, sha256, mode: "automatic"|"hybrid", title?}`
+   `{project_id, file_name, size_bytes, sha256, mode: "automatic"|"hybrid", title?, template_version_id?}`
    → 201 `{upload_id, status, method: "PUT", upload_url, max_bytes, expires_at}`.
    `file_name` must end in `.docx`, have at least one character before it, be ≤255 characters and
 contain no slashes or control characters. `sha256` is lowercase hex of the file.
    `upload_url` is a path relative to the API base URL. `title` defaults to the file name without extension.
+   `template_version_id` is the version the student chose (WEB-003). It is stored on the upload and pinned
+   onto version 1. The server refuses a missing, deprecated or out-of-scope template; it is optional so
+   uploads still work on a server with no synced template.
 2. `PUT {upload_url}` with the raw file bytes, `Content-Type: application/octet-stream` → 204.
 3. `POST /uploads/{upload_id}/complete` with header `Idempotency-Key` (any new key; reuse it on retry)
    → 200 `{upload_id, status: "completed", document_id, version_id, job_id, warnings: string[]}`.
 
 `GET /uploads/{upload_id}` → `{upload_id, project_id, file_name, size_bytes, status, expires_at,
-document_id, version_id, job_id, error_code, warnings}` (ids null until completed).
+document_id, version_id, job_id, error_code, warnings, template_version_id}` (ids null until completed).
 `status`: `awaiting_content` | `received` | `completed` | `rejected`.
+
+WEB-003: the new-report screen lists templates filtered by the project's `university_code`, `course_code`
+and `report_type`. When the list is non-empty the student must choose one, and must tick the applicability
+confirmation when `requires_user_confirmation` is true. When the list is empty the screen says so and the
+upload continues without a pinned template. The chosen version is pinned onto version 1; formatting is not
+applied yet, and the UI says so.
 
 `GET /jobs/{job_id}` → `{id, project_id, document_id, job_type, status, progress_percent,
 error_code, error_message, created_at, started_at, finished_at}`.
@@ -91,6 +100,8 @@ and must not show a spinner that implies progress.
 | `UPLOAD_EXPIRED` | 410 | start again |
 | `IDEMPOTENCY_CONFLICT` | 409 | key reused for something else |
 | `PROJECT_ARCHIVED` | 409 | restore the project first |
+| `TEMPLATE_UNAVAILABLE` | 422 | template version missing or deprecated; choose another |
+| `TEMPLATE_NOT_APPLICABLE` | 422 | template course or report type does not match the project |
 | `DOCX_REJECTED` | 422 | failed safety checks (`details[].code`: `NOT_A_DOCX`, `ARCHIVE_UNSAFE`, `MACROS_OR_EMBEDDED_OBJECTS`, `ARCHIVE_TOO_LARGE`) |
 | `MALWARE_DETECTED` | 422 | scanner flagged the file |
 | `SCAN_UNAVAILABLE` | 503 | retry later |

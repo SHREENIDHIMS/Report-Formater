@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { api } from "@/lib/api/client.ts";
 import { ApiError, toApiError } from "@/lib/api/errors.ts";
-import type { CompletedUpload, UploadMode } from "@/lib/api/types.ts";
+import type { CompletedUpload, Project, TemplateSummary, UploadMode } from "@/lib/api/types.ts";
 import { checkTitle, MODE_LABELS } from "@/lib/format.ts";
+import { templateGate, templateStatusLabel } from "@/lib/templates.ts";
 import { checkFile, formatBytes, MAX_UPLOAD_BYTES, sha256Hex } from "@/lib/upload/file.ts";
 import {
   attemptFor,
@@ -18,6 +19,7 @@ import {
 } from "@/lib/upload/flow.ts";
 import { useResource } from "@/lib/useResource.ts";
 import { JobStatusPanel } from "./job-status.tsx";
+import { TemplatePicker } from "./template-picker.tsx";
 import { Badge, Breadcrumbs, ErrorPanel, Field, Loading, PageHeader, Warning } from "./ui.tsx";
 
 type Step = "hash" | UploadStep;
@@ -75,12 +77,16 @@ function StepList({ phase, fraction }: { phase: Phase; fraction: number }) {
   );
 }
 
-function UploadForm({ projectId }: { projectId: string }) {
+function UploadForm({ project }: { project: Project }) {
+  const projectId = project.id;
   const [mode, setMode] = useState<UploadMode>("automatic");
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState<string | null>(null);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [templateError, setTemplateError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [phase, setPhase] = useState<Phase>({ name: "editing" });
   const [fraction, setFraction] = useState(0);
@@ -91,6 +97,32 @@ function UploadForm({ projectId }: { projectId: string }) {
   const outcome = useRef<HTMLDivElement>(null);
 
   const working = phase.name === "working";
+
+  const templateKey = `${project.university_code}:${project.course_code ?? ""}:${project.report_type}`;
+  const templateLoader = useCallback(
+    (signal: AbortSignal) =>
+      api.listTemplates(
+        {
+          university: project.university_code,
+          course: project.course_code ?? undefined,
+          report_type: project.report_type,
+        },
+        signal,
+      ),
+    [project.university_code, project.course_code, project.report_type],
+  );
+  const templateList = useResource(templateKey, templateLoader);
+  const templates = templateList.data;
+  const selectedTemplate =
+    templates?.find((template) => template.id === selectedTemplateId) ?? null;
+  const gate = templateGate({ templates, selected: selectedTemplate, confirmed });
+
+  function selectTemplate(template: TemplateSummary) {
+    setSelectedTemplateId(template.id);
+    // A different template needs its own confirmation.
+    setConfirmed(false);
+    setTemplateError(null);
+  }
 
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -147,6 +179,11 @@ function UploadForm({ projectId }: { projectId: string }) {
     const problem = checkTitle(title);
     setTitleError(problem);
     if (problem) return;
+    if (gate !== null) {
+      setTemplateError(gate);
+      return;
+    }
+    setTemplateError(null);
 
     const abort = new AbortController();
     controller.current = abort;
@@ -177,6 +214,7 @@ function UploadForm({ projectId }: { projectId: string }) {
         sha256: digest.current.sha256,
         mode,
         title: title.trim(),
+        template_version_id: selectedTemplate?.latest_version.id ?? null,
       };
       attempt.current = attemptFor(attempt.current, body);
       const result = await runUpload({
@@ -210,6 +248,7 @@ function UploadForm({ projectId }: { projectId: string }) {
     setTitle("");
     setFileError(null);
     setTitleError(null);
+    setTemplateError(null);
     setPhase({ name: "editing" });
     if (input.current) input.current.value = "";
   }
@@ -243,6 +282,13 @@ function UploadForm({ projectId }: { projectId: string }) {
               <strong className="break-words">{title.trim()}</strong> was saved as version 1. No formatting has been
               applied to it.
             </p>
+            {selectedTemplate && (
+              <p className="it-muted text-sm">
+                Template recorded: {selectedTemplate.display_name} (version{" "}
+                {selectedTemplate.latest_version.version},{" "}
+                {templateStatusLabel(selectedTemplate.latest_version.status)}).
+              </p>
+            )}
             <div className="flex flex-wrap gap-3">
               <Link className="it-button it-button-primary" href={`/documents/${phase.result.document_id}?job=${phase.result.job_id}`}>
                 View report
@@ -271,7 +317,7 @@ function UploadForm({ projectId }: { projectId: string }) {
           <legend className="it-section-title mb-3">1. Choose how you want to work</legend>
           <p className="it-muted text-sm">
             For now, Automatic and Hybrid both check and save your file. Formatting and editing are not
-            available yet.
+            available yet, so the template you choose is recorded but not applied.
           </p>
           <div className="grid gap-4 md:grid-cols-3">
             {MODES.map((option) => (
@@ -298,8 +344,29 @@ function UploadForm({ projectId }: { projectId: string }) {
           </div>
         </fieldset>
 
+        <TemplatePicker
+          templates={templates}
+          pending={templateList.pending}
+          error={templateList.error}
+          reload={templateList.reload}
+          selected={selectedTemplate}
+          onSelect={selectTemplate}
+          confirmed={confirmed}
+          onConfirmChange={(next) => {
+            setConfirmed(next);
+            setTemplateError(null);
+          }}
+          disabled={working}
+        />
+
+        {templateError && (
+          <p className="text-sm font-semibold text-danger" role="alert">
+            {templateError}
+          </p>
+        )}
+
         <fieldset className="min-w-0 space-y-3" disabled={working}>
-          <legend className="it-section-title mb-3">2. Add your Word report</legend>
+          <legend className="it-section-title mb-3">3. Add your Word report</legend>
           <p className="it-muted text-sm" id="file-rules">
             One .docx file, up to {formatBytes(MAX_UPLOAD_BYTES)}. Files with macros or embedded objects are
             not accepted. The file is sent to the server and safety-checked before it is saved. Keep your own
@@ -373,7 +440,12 @@ function UploadForm({ projectId }: { projectId: string }) {
 
         <div className="flex flex-wrap gap-3">
           {phase.name !== "failed" && (
-            <button key="submit" type="submit" className="it-button it-button-primary" aria-disabled={working}>
+            <button
+              key="submit"
+              type="submit"
+              className="it-button it-button-primary"
+              aria-disabled={working || gate !== null}
+            >
               {working ? "Uploading…" : "Upload report"}
             </button>
           )}
@@ -420,7 +492,7 @@ export function NewReport({ projectId }: { projectId: string }) {
           </Link>
         </Warning>
       )}
-      {project?.status === "active" && <UploadForm projectId={projectId} />}
+      {project && project.status === "active" && <UploadForm project={project} />}
     </>
   );
 }

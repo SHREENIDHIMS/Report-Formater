@@ -5,9 +5,10 @@ Last updated: 2026-12-04. Ticket definitions and acceptance criteria are in
 
 ## 1. What works today
 
-A student can create a project, upload a `.docx`, and see the saved original (version 1) and a
-**queued** import job. Templates can be listed and inspected through the public read-only registry
-API. Nothing analyses, formats, validates or exports a document yet.
+A student can create a project, choose a template, upload a `.docx`, and see the saved original
+(version 1, pinned to the chosen template version) and a **queued** import job. Templates can be listed
+and inspected through the public read-only registry API. Nothing analyses, formats, validates or exports
+a document yet, and the UI says so.
 
 | Ticket | State |
 |---|---|
@@ -18,7 +19,8 @@ API. Nothing analyses, formats, validates or exports a document yet.
 | AUTH-001 Authentication adapter | **Backend only**: token verification. No sign-in UI, not tried against a real provider |
 | PROJ-001 Project workspace | Done |
 | UPLOAD-001 Safe upload service | Done, with the gaps in section 3 |
-| TPL-001 Template registry | Done: package loader, trust gates, read-only public endpoints, `python -m app.scripts.sync_templates`. No admin write path or picker UI |
+| TPL-001 Template registry | Done: package loader, trust gates, read-only public endpoints, `python -m app.scripts.sync_templates`. No admin write path |
+| WEB-003 Mode and template picker | Done: mode selection, template list filtered by project scope, applicability confirmation, chosen version pinned to version 1. Manual mode stays disabled until EDIT-001 |
 | WEB-DS-001 Design system in the web app | Built and its checks pass. `feature_list.json` still says `in_progress`: `hx verify` blocks on local untracked files outside its scope |
 
 ## 2. What is left to build
@@ -29,16 +31,15 @@ Suggested order. Each item depends on the ones before it unless noted.
 |---|---|---|
 | 1 | DOC-003 Inventory worker | A worker that takes queued import jobs, parses the package, stores the feature inventory, warnings and support profile. Needs Redis + Celery (or an ADR for a replacement) |
 | 2 | WEB-004 Import review UI | Show progress, inventory and warnings from DOC-003 |
-| 3 | WEB-003 Mode and template picker | Applicability confirmation by the student; the read-only template API now exists |
-| 4 | DOC-004 Document IR v1 | Stable schema for imported and manually authored content |
-| 5 | FMT-001 Formatting plan | Deterministic dry run of template rules |
-| 6 | FMT-002 DOCX transformation | New immutable version, change report, restore |
-| 7 | RENDER-001 Render and page inspection | Turn the DOC-002 spike into an isolated job with page checks and thumbnails |
-| 8 | WEB-005 / WEB-006 | Before/after preview; validation findings and navigation (expose VAL-001 through the API) |
-| 9 | EDIT-001 / EDIT-002 | Structured manual editor and hybrid editing. Manual mode is disabled in the UI today |
-| 10 | EXP-001 Export bundle | Final DOCX + PDF + manifest |
-| 11 | PAY-001 to PAY-003 | Price catalogue, sandbox checkout, webhooks, server-side export entitlement |
-| 12 | OPS-001, LEGAL-001, PILOT-001 | Deployment, observability, policies, student pilot |
+| 3 | DOC-004 Document IR v1 | Stable schema for imported and manually authored content |
+| 4 | FMT-001 Formatting plan | Deterministic dry run of template rules |
+| 5 | FMT-002 DOCX transformation | New immutable version, change report, restore |
+| 6 | RENDER-001 Render and page inspection | Turn the DOC-002 spike into an isolated job with page checks and thumbnails |
+| 7 | WEB-005 / WEB-006 | Before/after preview; validation findings and navigation (expose VAL-001 through the API) |
+| 8 | EDIT-001 / EDIT-002 | Structured manual editor and hybrid editing. Manual mode is disabled in the UI today |
+| 9 | EXP-001 Export bundle | Final DOCX + PDF + manifest |
+| 10 | PAY-001 to PAY-003 | Price catalogue, sandbox checkout, webhooks, server-side export entitlement |
+| 11 | OPS-001, LEGAL-001, PILOT-001 | Deployment, observability, policies, student pilot |
 
 Independent work that can start now: **WEB-001** (pricing placeholder, FAQ, login page — the sign-in
 pattern is in the design kit), **WEB-002** (recent reports and job status on the dashboard; needs a
@@ -52,6 +53,8 @@ branches and the official guideline or college circular, with source links and t
 
 ## 3. Must fix before real students use uploads
 
+- The chosen template version is recorded and pinned, but no formatting is applied yet (FMT-001/FMT-002).
+  The upload and success screens say this explicitly.
 - No real malware scanner. Uploads are refused outside development until one is configured.
 - Upload safety checks run in an API-process thread, not an isolated worker.
 - No rate limits or storage quotas; abandoned uploads and deleted data are not purged.

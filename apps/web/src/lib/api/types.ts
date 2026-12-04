@@ -55,6 +55,66 @@ export interface Version {
   created_at: string;
 }
 
+export type TemplateVersionStatus =
+  | "draft"
+  | "research-draft"
+  | "research_review"
+  | "verified"
+  | "published"
+  | "deprecated";
+
+/** The stored applicability scope. Unknown keys are ignored, never guessed at. */
+export interface TemplateApplicability {
+  university?: { name?: string; code?: string };
+  courses?: string[];
+  scheme?: string | null;
+  academic_cohort?: string | null;
+  report_type?: string | null;
+  branches?: string[];
+  requires_user_confirmation?: boolean;
+  note?: string | null;
+}
+
+export interface SourceReference {
+  id: string | null;
+  title: string | null;
+  url: string | null;
+  source_type: string | null;
+  checked_date: string | null;
+  used_for: string[];
+}
+
+export interface TemplateVersionSummary {
+  id: string;
+  version: string;
+  status: TemplateVersionStatus;
+  /** Derived from status by the API. Never a score or an approval. */
+  is_verified: boolean;
+  verified_at: string | null;
+  verified_by: string | null;
+  published_at: string | null;
+  effective_from: string | null;
+  effective_to: string | null;
+  publication_blockers: string[];
+  rule_count: number;
+  section_count: number;
+}
+
+export interface TemplateSummary {
+  id: string;
+  university_code: string;
+  template_key: string;
+  display_name: string;
+  description: string | null;
+  applicability: TemplateApplicability;
+  latest_version: TemplateVersionSummary;
+}
+
+export interface TemplateDetail extends TemplateSummary {
+  versions: TemplateVersionSummary[];
+  sources: SourceReference[];
+}
+
 export type UploadStatus = "awaiting_content" | "received" | "completed" | "rejected";
 
 export interface UploadInitiate {
@@ -64,6 +124,8 @@ export interface UploadInitiate {
   sha256: string;
   mode: UploadMode;
   title?: string;
+  /** The chosen template version, pinned to the first document version. */
+  template_version_id?: string | null;
 }
 
 export interface InitiatedUpload {
@@ -96,6 +158,7 @@ export interface Upload {
   job_id: string | null;
   error_code: string | null;
   warnings: string[];
+  template_version_id: string | null;
 }
 
 export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
