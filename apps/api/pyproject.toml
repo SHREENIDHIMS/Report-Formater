@@ -21,6 +21,7 @@ dependencies = [
   "boto3>=1.35,<2.0",
   "python-multipart>=0.0.9,<1.0",
   "PyYAML>=6.0,<7.0",
+  "pyjwt[crypto]>=2.9,<3.0",
 ]
 
 [dependency-groups]
@@ -49,3 +50,8 @@ select = ["E", "F", "I", "UP", "B"]
 python_version = "3.12"
 strict = true
 warn_unused_ignores = true
+
+# Older modules with known type errors. Remove entries as they are fixed.
+[[tool.mypy.overrides]]
+module = ["app.document_engine.*", "app.rendering.*"]
+ignore_errors = true

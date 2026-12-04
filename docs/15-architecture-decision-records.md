@@ -45,8 +45,26 @@
 **Decision:** Start with one-time report/project purchase; test 30/90-day revision window.  
 **Reason:** Academic report use is seasonal; monthly recurrence is unproven.
 
+## ADR-010 — Provider-neutral JWT verification
+**Status:** Accepted (AUTH-001); the choice of Clerk itself remains proposed.  
+**Decision:** The API verifies RS256 session tokens against the issuer's JWKS behind an `AuthProvider` adapter, using the new dependency `pyjwt[crypto]`. Accounts are created on first verified request, keyed by token subject; an `email` claim is required (with Clerk, add it to the session token).  
+**Reason:** No vendor SDK or secret key is needed to verify tokens, and the domain stays decoupled.  
+**Consequence:** Sign-in/out UI belongs to the web app. Revoked sessions stay valid until the short-lived token expires. `AUTH_DISABLED` is a development-only bypass that refuses to start elsewhere.
+
 ## ADR-009 — No college portal in MVP
 **Status:** Accepted.  
 **Decision:** Do not build institutional onboarding or approval workflow initially.  
 **Reason:** Direct-to-student product scope.  
 **Consequence:** A future template curation process can be internal/admin-only and does not require public college accounts.
+
+## ADR-011 — Template registry stores declared status verbatim and gates trust claims
+**Status:** Accepted (implemented by TPL-001).  
+**Decision:**
+- A template package is `manifest.yaml` + `rules.yaml` in one directory; loading fails if id/version/status/schema_version disagree between them. No defaults are substituted.
+- The declared status string is checked against an explicit list (`draft`, `research-draft`, `research_review`, `verified`, `published`, `deprecated`); an unknown value is an error, never a silent fallback.
+- `research-draft` is a first-class lifecycle state (migration `0003`), because the VTU package declares it and remapping it would misstate the template's trust level.
+- Trust gates: `verified`/`published` require `verified_by` + `verified_at` and an empty `publication_blockers`; `published` additionally requires an explicit `published_at` supplied by the caller. The service refuses to fabricate any of these.
+- Versions in `draft`/`research-draft`/`research_review` may be refreshed in place on re-sync; `verified`/`published`/`deprecated` versions are frozen and re-sync is a no-op.
+- The registry HTTP surface is read-only and public so students can inspect status and provenance before signing in.
+**Reason:** The product's credibility rests on never overstating what a template is. These rules are cheap to encode and expensive to correct after a student has paid.  
+**Consequence:** Publishing a template is an explicit, data-complete act rather than a side effect of syncing files. Admin write endpoints remain out of scope until TPL-002.

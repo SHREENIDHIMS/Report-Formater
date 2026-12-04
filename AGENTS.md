@@ -12,6 +12,10 @@ Build a reliable, student-first VTU report formatting web app. The product impor
 4. State assumptions and any requirement that cannot be proven from current VTU source material.
 5. Implement the smallest end-to-end vertical slice; do not scaffold unrelated features.
 
+## Front-end design
+- All web UI follows the design kit in `design-system/tasktrack-design-system-kit/`. Read `skill/design-system-kit/SKILL.md` first and do not invent a new visual language.
+- Current state and remaining work: `docs/20-contributor-handoff.md`. Keep it up to date.
+
 ## Product guardrails
 - No college portal or faculty onboarding in MVP. A future template-contribution flow must not block student self-service.
 - Support three workflows: `automatic`, `manual`, `hybrid`.
