@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import account, projects, uploads
+from app.api.v1 import account, projects, templates, uploads
 from app.core.config import get_settings
 from app.core.errors import install_error_handling
 
@@ -27,6 +27,7 @@ app.add_middleware(
 app.include_router(account.router, prefix="/api/v1")
 app.include_router(projects.router, prefix="/api/v1")
 app.include_router(uploads.router, prefix="/api/v1")
+app.include_router(templates.router, prefix="/api/v1")
 
 
 @app.get("/api/v1/health", tags=["health"])

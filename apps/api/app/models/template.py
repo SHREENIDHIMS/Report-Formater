@@ -10,6 +10,10 @@ from app.models.base import Base, CreatedAt, UUIDPrimaryKey, one_of
 
 TEMPLATE_VERSION_STATUSES = (
     "draft",
+    # Rules transcribed from cited sources but not yet reviewed against a cohort.
+    # Distinct from "draft": the VTU package declares this state, and collapsing it
+    # into another status would misstate the template's trust level (TPL-001).
+    "research-draft",
     "research_review",
     "verified",
     "published",

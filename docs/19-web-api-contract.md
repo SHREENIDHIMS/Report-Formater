@@ -32,6 +32,27 @@ Shared agreement between the web app and the API. Base URL: `NEXT_PUBLIC_API_BAS
 - `Version`: `{id, version_number, parent_version_id, source_kind, template_version_id, mime_type, size_bytes, sha256, page_count, pipeline_version, created_at}`
 - Title: 1–300 characters, no control characters. Codes: ≤32; academic year ≤16.
 
+## Templates (TPL-001, public read-only)
+
+No auth header is required: a student can inspect templates before signing in. No endpoint accepts
+a status, a verification claim or a rule package from the client.
+
+| Request | Success |
+|---|---|
+| `GET /templates?university=VTU&course=BE&report_type=final_year_project&include_deprecated=false` | `TemplateSummary[]` |
+| `GET /templates/{template_id}` | `TemplateDetail` (summary + `versions[]` + `sources[]`) |
+| `GET /templates/{template_id}/versions` | `TemplateVersionSummary[]` newest first |
+| `GET /templates/{template_id}/versions/{version_id}` | `TemplateVersionSummary` |
+| `GET /templates/{template_id}/versions/{version_id}/rules` | the validated rule package the validator applies |
+
+- `TemplateSummary`: `{id, university_code, template_key, display_name, description, applicability, latest_version}`
+- `TemplateVersionSummary`: `{id, version, status, is_verified, verified_at, verified_by, published_at, effective_from, effective_to, publication_blockers[], rule_count, section_count}`
+- `status`: `draft` | `research-draft` | `research_review` | `verified` | `published` | `deprecated`
+- `is_verified` is derived from `status` (only `verified`/`published`); it is never a score or an
+  approval. The VTU package is `research-draft`, so `is_verified` is `false` and
+  `publication_blockers` is non-empty. The UI must show the status and blockers verbatim.
+- Filtering uses the stored applicability scope. `course` is case-insensitive.
+
 ## Upload and jobs (UPLOAD-001)
 
 Three steps. Each upload creates a new report (`Document`) with version 1.
@@ -77,4 +98,4 @@ and must not show a spinner that implies progress.
 
 ## Not available yet (do not fake in the UI)
 
-Import results, templates, formatting preview, editor, validation findings, export, payment.
+Import results, formatting preview, editor, validation findings, export, payment.

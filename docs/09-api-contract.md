@@ -41,9 +41,14 @@ Deletion is a soft delete that hides the project and its reports at once. Purge 
 ## 2. Routes (proposed)
 
 ### Templates
-- `GET /templates?university=VTU&course=BE&report_type=final_year_project`
+Implemented (TPL-001) — read-only and public, no client-supplied status or rules:
+- `GET /templates?university=VTU&course=BE&report_type=final_year_project` — latest version per template, filtered on stored applicability scope.
+- `GET /templates/{template_id}` — template, all versions, source references.
+- `GET /templates/{template_id}/versions`
 - `GET /templates/{template_id}/versions/{version_id}`
-- `GET /templates/{template_id}/versions/{version_id}/rules`
+- `GET /templates/{template_id}/versions/{version_id}/rules` — the exact rule package the validator applies, re-validated on read.
+
+Every version response carries `status`, `is_verified` (derived, never client-controlled), `verified_at`/`verified_by`, and `publication_blockers`. A research draft is reported as `research-draft` with `is_verified: false`.
 
 ### Projects and reports
 - `POST /projects`

@@ -89,6 +89,12 @@ Apply database migrations (from `apps/api`, with the Compose PostgreSQL running;
 uv run --locked alembic upgrade head
 ```
 
+Load the template packages into the registry (idempotent; re-running refreshes research drafts and leaves frozen versions untouched):
+
+```bash
+uv run python -m app.scripts.sync_templates
+```
+
 ### 4. Start the web app
 
 In another terminal:
@@ -134,6 +140,7 @@ The commands are a starting point; the scaffold does not yet contain the complet
 - PostgreSQL schema, Alembic migration and owner-scoped repositories (DB-001).
 - Bearer-token verification with a development-only bypass (AUTH-001), and project/report API routes (PROJ-001).
 - Safety-checked DOCX upload into private local storage with a queued import job (UPLOAD-001). No worker processes the job yet.
+- Versioned template registry (TPL-001): `templates/vtu/**` packages load into PostgreSQL via `app.scripts.sync_templates` and are served read-only at `/api/v1/templates` with lifecycle status, provenance and publication blockers. A research draft is never presented as verified.
 - Local PostgreSQL and Redis Compose services.
 - Environment template, workspace metadata, CI skeleton, template manifest/rule draft, and detailed implementation documentation.
 

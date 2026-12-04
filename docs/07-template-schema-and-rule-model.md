@@ -16,7 +16,9 @@ A DOCX sample can be included as an asset, but it is not the only source of trut
 
 ## 2. Template lifecycle
 
-`draft -> research_review -> verified -> published -> deprecated`
+`draft -> research-draft -> research_review -> verified -> published -> deprecated`
+
+`research-draft` is the state declared by `templates/vtu/be-btech-project-report/rules.yaml` (`status: research-draft`): rules are transcribed from cited sources but not yet reviewed against a student cohort. The registry stores the declared status verbatim and never presents this state as verified (TPL-001, ADR-011).
 
 A published template version is immutable. Fixing a mistake creates a new version. Existing reports stay pinned to their original version until a user explicitly migrates them.
 
