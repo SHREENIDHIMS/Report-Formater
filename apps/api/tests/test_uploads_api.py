@@ -114,6 +114,7 @@ async def test_upload_creates_an_untouched_original_and_a_queued_job(
     assert (document.json()["title"], document.json()["mode"]) == ("My report", "hybrid")
     job = await client.get(f"{API}/jobs/{result['job_id']}", headers=ASHA)
     assert (job.json()["status"], job.json()["job_type"]) == ("queued", "import")
+    assert job.json()["input_version_id"] == result["version_id"]
 
     jobs = await client.get(f"{API}/documents/{result['document_id']}/jobs", headers=ASHA)
     assert [item["id"] for item in jobs.json()["items"]] == [result["job_id"]]

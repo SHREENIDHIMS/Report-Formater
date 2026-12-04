@@ -80,8 +80,8 @@ confirmation when `requires_user_confirmation` is true. When the list is empty t
 upload continues without a pinned template. The chosen version is pinned onto version 1; formatting is not
 applied yet, and the UI says so.
 
-`GET /jobs/{job_id}` → `{id, project_id, document_id, job_type, status, progress_percent,
-error_code, error_message, created_at, started_at, finished_at}`.
+`GET /jobs/{job_id}` → `{id, project_id, document_id, input_version_id, job_type, status,
+progress_percent, error_code, error_message, created_at, started_at, finished_at}`.
 `GET /documents/{id}/jobs` → `{items: Job[]}` newest first.
 
 `status`: `queued` | `running` | `succeeded` | `failed` | `cancelled`.
@@ -95,6 +95,13 @@ job_id, job_status, profile}`. `profile` is null until the worker stores it. The
 Import job failure codes (safe to show; no document text):
 `IMPORT_PARSE_FAILED`, `IMPORT_INPUT_MISSING`, `IMPORT_CHECKSUM_MISMATCH`, `IMPORT_FAILED`,
 `IMPORT_WRONG_JOB_TYPE`, `IMPORT_WORKER_LOST`.
+
+WEB-004: the report screen polls `GET /jobs/{job_id}` every 3 seconds while the job is `queued` or
+`running`, and stops when it is terminal. When the job is `succeeded` or `failed` it loads the import
+profile for `input_version_id` and shows document totals, support counts, features grouped by support
+level, unsupported elements, warnings and package checks. It labels the result an inventory, not a
+score or an approval. A failed parse still shows the stored profile; other failures show the safe
+explanation and no inventory. The panel never shows document text.
 
 `warnings` codes: `EXTERNAL_LINKS` (the file references external targets; they are not fetched).
 
@@ -117,5 +124,5 @@ Import job failure codes (safe to show; no document text):
 
 ## Not available yet (do not fake in the UI)
 
-Formatting preview, editor, validation findings, export, payment. The import inventory API exists
-(DOC-003) but the review screen is WEB-004.
+Formatting preview, editor, validation findings, export, payment. The import inventory is shown
+(WEB-004), but it describes the source file only.

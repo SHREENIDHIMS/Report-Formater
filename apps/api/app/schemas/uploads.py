@@ -64,6 +64,7 @@ class JobResponse(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
     document_id: uuid.UUID | None
+    input_version_id: uuid.UUID | None
     job_type: str
     status: Literal["queued", "running", "succeeded", "failed", "cancelled"]
     progress_percent: int
