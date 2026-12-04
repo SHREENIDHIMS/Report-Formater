@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     storage_backend: str = "local"
     local_storage_path: str = "./private-storage"
+    # DOC-003 worker. The database row is the queue; these control polling only.
+    worker_poll_seconds: float = 2.0
+    worker_batch_size: int = 10
+    worker_stale_after_seconds: int = 900
 
     @model_validator(mode="after")
     def _auth_bypass_is_development_only(self) -> Self:

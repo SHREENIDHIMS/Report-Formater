@@ -68,3 +68,16 @@
 - The registry HTTP surface is read-only and public so students can inspect status and provenance before signing in.
 **Reason:** The product's credibility rests on never overstating what a template is. These rules are cheap to encode and expensive to correct after a student has paid.  
 **Consequence:** Publishing a template is an explicit, data-complete act rather than a side effect of syncing files. Admin write endpoints remain out of scope until TPL-002.
+
+## ADR-012 — The processing-job table is the queue for DOC-003
+**Status:** Accepted for the first worker (DOC-003). Revisit when latency or throughput needs a broker.  
+**Decision:** A worker claims a `processing_jobs` row with a conditional `UPDATE ... WHERE status = 'queued'`, then parses the immutable original and records the result. `python -m app.worker.imports` provides `run`, `drain` and `loop` modes. Redis + Celery remain declared dependencies but are not on the import path yet.  
+**Reason:** The job row already exists and must be authoritative for status, attempts and safe errors. Adding a broker now would create two sources of truth and a second failure mode without improving the MVP's throughput. The conditional UPDATE already makes concurrent workers safe.  
+**Consequence:** Dispatch latency is the poll interval (2 s by default), not push. A worker that dies mid-job leaves `running`; `recover_stale` requeues it until the attempt limit, then marks it `IMPORT_WORKER_LOST`. Move to Celery/Redis when render/export fan-out or queue depth makes polling insufficient, and keep the database row authoritative either way.
+
+## ADR-013 — Derived import metadata may be recorded on an immutable version
+**Status:** Accepted (implemented by DOC-003, migration `0005`).  
+**Decision:** The document-version trigger still rejects every content update, but permits `import_profile_json` to be filled or replaced. The worker writes the inventory there after the upload transaction commits.  
+**Reason:** DOC-003 runs asynchronously, so it cannot populate the column at insert time. A separate profile table would duplicate the version's identity and leave the existing column unused. The profile is derived analysis output; the original bytes, checksum, object key and template pin remain immutable.  
+**Consequence:** Re-analysis can replace the inventory without creating a version, and the job row records each attempt. Content immutability is still enforced and tested. If profiles ever need an append-only audit history, move them to a dedicated table rather than widening the trigger further.
+

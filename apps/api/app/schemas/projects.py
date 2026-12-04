@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
@@ -109,3 +109,13 @@ class DocumentVersionResponse(Resource):
 
 class DocumentVersionList(BaseModel):
     items: list[DocumentVersionResponse]
+
+
+class ImportProfileResponse(BaseModel):
+    """The stored DOC-003 inventory. ``profile`` is null until the worker finishes."""
+
+    document_id: uuid.UUID
+    version_id: uuid.UUID
+    job_id: uuid.UUID | None
+    job_status: str | None
+    profile: dict[str, Any] | None

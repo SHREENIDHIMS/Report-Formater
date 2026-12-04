@@ -49,7 +49,11 @@ class Document(UUIDPrimaryKey, Timestamps, Base):
 
 
 class DocumentVersion(UUIDPrimaryKey, CreatedAt, Base):
-    """Immutable once written; a database trigger rejects updates."""
+    """Content is immutable once written; a trigger rejects content updates.
+
+    ``import_profile_json`` is derived analysis metadata and is the one column
+    the worker may fill or replace after insert.
+    """
 
     __tablename__ = "document_versions"
     __table_args__ = (

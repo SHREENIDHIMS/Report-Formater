@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query, Response
 
 from app.api.dependencies import CurrentUser, SessionDep
 from app.models import Document, Project
+from app.repositories.jobs import JobRepository
 from app.repositories.projects import ProjectRepository
 from app.schemas.projects import (
     DocumentCreate,
@@ -12,6 +13,7 @@ from app.schemas.projects import (
     DocumentResponse,
     DocumentVersionList,
     DocumentVersionResponse,
+    ImportProfileResponse,
     ProjectCreate,
     ProjectList,
     ProjectResponse,
@@ -95,3 +97,25 @@ async def list_versions(
 ) -> DocumentVersionList:
     rows = await service.list_versions(session, user.id, document_id)
     return DocumentVersionList(items=[DocumentVersionResponse.model_validate(row) for row in rows])
+
+
+@router.get(
+    "/documents/{document_id}/versions/{version_id}/import-profile",
+    response_model=ImportProfileResponse,
+    tags=["documents"],
+)
+async def read_import_profile(
+    document_id: uuid.UUID,
+    version_id: uuid.UUID,
+    user: CurrentUser,
+    session: SessionDep,
+) -> ImportProfileResponse:
+    version = await service.require_version(session, user.id, document_id, version_id)
+    job = await JobRepository(session).latest_for_version(user.id, document_id, version_id)
+    return ImportProfileResponse(
+        document_id=document_id,
+        version_id=version_id,
+        job_id=job.id if job is not None else None,
+        job_status=job.status if job is not None else None,
+        profile=version.import_profile_json,
+    )
