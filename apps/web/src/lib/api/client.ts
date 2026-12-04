@@ -2,6 +2,7 @@ import { getToken } from "../auth/token.ts";
 import { ApiError, networkError, parseErrorBody } from "./errors.ts";
 import type {
   CompletedUpload,
+  ImportProfileResponse,
   InitiatedUpload,
   Job,
   Project,
@@ -132,6 +133,11 @@ export const api = {
   getJob: (jobId: string, signal?: AbortSignal) => request<Job>(`/jobs/${id(jobId)}`, { signal }),
   listDocumentJobs: (documentId: string, signal?: AbortSignal) =>
     request<{ items: Job[] }>(`/documents/${id(documentId)}/jobs`, { signal }),
+  getImportProfile: (documentId: string, versionId: string, signal?: AbortSignal) =>
+    request<ImportProfileResponse>(
+      `/documents/${id(documentId)}/versions/${id(versionId)}/import-profile`,
+      { signal },
+    ),
 
   listTemplates: (query: TemplateQuery = {}, signal?: AbortSignal) => {
     const params = new URLSearchParams();

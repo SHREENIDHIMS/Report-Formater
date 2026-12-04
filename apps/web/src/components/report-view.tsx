@@ -97,8 +97,8 @@ export function ReportView({ documentId, jobId }: { documentId: string; jobId: s
           </section>
 
           <p className="it-card-soft text-sm text-muted">
-            Not available yet: import results, templates, formatting preview, editing, validation findings,
-            export and payment.
+            Not available yet: formatting preview, editing, validation findings, export and payment.
+            The import inventory above describes what the file contains; it is not a formatting result.
           </p>
         </>
       )}

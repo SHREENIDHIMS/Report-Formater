@@ -167,6 +167,8 @@ export interface Job {
   id: string;
   project_id: string;
   document_id: string | null;
+  /** The version the job consumed. Used to fetch its import inventory. */
+  input_version_id: string | null;
   job_type: string;
   status: JobStatus;
   progress_percent: number | null;
@@ -175,4 +177,72 @@ export interface Job {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+}
+
+/** DOC-003 classification of a detected construct. */
+export type ImportSupportLevel =
+  | "supported"
+  | "preserved_not_editable"
+  | "warn_limited"
+  | "unsupported";
+
+export interface ImportFeature {
+  feature: string;
+  count: number;
+  support: ImportSupportLevel;
+  notes: string | null;
+  locations: string[];
+}
+
+export interface ImportPackageValidation {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  file_size_bytes: number;
+  entry_count: number;
+  has_content_types: boolean;
+  has_document_part: boolean;
+  has_document_rels: boolean;
+  macro_parts: string[];
+  path_traversal_entries: string[];
+  suspicious_relationships: string[];
+}
+
+export interface ImportTotals {
+  paragraphs: number;
+  runs: number;
+  headings: number;
+  tables: number;
+  images: number;
+  sections: number;
+}
+
+export interface ImportSupportCounts {
+  supported: number;
+  preserved_not_editable: number;
+  warn_limited: number;
+  unsupported: number;
+}
+
+/** What the worker detected in one document version. Not a validation score. */
+export interface ImportProfile {
+  schema_version: string;
+  checksum_sha256: string;
+  parsed_ok: boolean;
+  source_size_bytes: number;
+  totals: ImportTotals;
+  support_counts: ImportSupportCounts;
+  features: ImportFeature[];
+  unsupported_elements: string[];
+  warnings: string[];
+  package_validation: ImportPackageValidation | null;
+}
+
+export interface ImportProfileResponse {
+  document_id: string;
+  version_id: string;
+  job_id: string | null;
+  job_status: JobStatus | null;
+  /** Null until the worker has stored the inventory. */
+  profile: ImportProfile | null;
 }

@@ -280,7 +280,7 @@ function UploadForm({ project }: { project: Project }) {
             <h2 className="it-section-title">Report uploaded</h2>
             <p>
               <strong className="break-words">{title.trim()}</strong> was saved as version 1. No formatting has been
-              applied to it.
+              applied to it. A background check records what the file contains; it does not change your file.
             </p>
             {selectedTemplate && (
               <p className="it-muted text-sm">
